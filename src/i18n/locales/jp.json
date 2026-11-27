@@ -1013,7 +1013,11 @@
     "new_file": "（新規ファイル）",
     "cannot_edit_binary": "バイナリファイルはここでは編集できません",
     "cannot_edit_deleted": "ファイルは削除されました",
-    "cannot_edit_conflict": "編集する前にコンフリクトを解決してください"
+    "cannot_edit_conflict": "編集する前にコンフリクトを解決してください",
+    "restore_line": "チェックするとこの行を復元します",
+    "remove_line_again": "チェックを外すと行を再び削除します",
+    "restore_all": "すべて復元",
+    "remove_all_again": "すべて再削除"
   },
   "amend": {
     "no_commits": "このリポジトリには修正できるコミットがまだありません。",

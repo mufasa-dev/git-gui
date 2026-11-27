@@ -1013,7 +1013,11 @@
     "new_file": "(new file)",
     "cannot_edit_binary": "Binary files can't be edited here",
     "cannot_edit_deleted": "The file was deleted",
-    "cannot_edit_conflict": "Resolve the conflict before editing"
+    "cannot_edit_conflict": "Resolve the conflict before editing",
+    "restore_line": "Check to restore this line",
+    "remove_line_again": "Uncheck to remove the line again",
+    "restore_all": "Restore all",
+    "remove_all_again": "Remove all again"
   },
   "amend": {
     "no_commits": "This repository has no commits to amend yet.",

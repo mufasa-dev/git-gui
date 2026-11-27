@@ -45,8 +45,17 @@ type EditableHunk = {
   newStart: number;
   /** Linhas do lado novo (contexto + adicionadas) como estão no disco. */
   origLines: string[];
-  /** Linhas removidas, exibidas só como referência. */
-  delLines: string[];
+  /** Linhas removidas, que podem ser restauradas com o checkbox. */
+  delLines: DeletedLine[];
+};
+
+type DeletedLine = {
+  text: string;
+  /**
+   * Posição no lado novo onde a linha estava: quantas linhas de `origLines`
+   * vinham antes dela no hunk. A linha restaurada volta antes de origLines[anchor].
+   */
+  anchor: number;
 };
 
 type FileModel = {
@@ -85,11 +94,85 @@ function parseHunks(diff: string): EditableHunk[] {
     if (!current || line === "" || line.startsWith("\\")) continue;
 
     if (line.startsWith("+")) current.origLines.push(line.slice(1));
-    else if (line.startsWith("-")) current.delLines.push(line.slice(1));
+    else if (line.startsWith("-")) current.delLines.push({ text: line.slice(1), anchor: current.origLines.length });
     else current.origLines.push(line.slice(1));
   }
 
   return hunks;
+}
+
+/**
+ * Mapeia cada linha original do hunk para a posição dela no texto editado
+ * (LCS). Linhas originais que o usuário alterou/apagou ficam como -1.
+ */
+function mapOrigToCurrent(orig: string[], current: string[]): number[] {
+  const n = orig.length;
+  const m = current.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = orig[i] === current[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const map = new Array<number>(n).fill(-1);
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (orig[i] === current[j]) { map[i] = j; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return map;
+}
+
+/** Posição (no texto editado) logo antes de origLines[anchor]. */
+function anchorPosition(orig: string[], current: string[], anchor: number): number {
+  const map = mapOrigToCurrent(orig, current);
+  for (let k = anchor; k < orig.length; k++) {
+    if (map[k] !== -1) return map[k];
+  }
+  for (let k = Math.min(anchor, orig.length) - 1; k >= 0; k--) {
+    if (map[k] !== -1) return map[k] + 1;
+  }
+  return anchor === 0 ? 0 : current.length;
+}
+
+/**
+ * Reinsere (restore=true) ou remove de novo (restore=false) a linha apagada
+ * `delIndex` no texto do hunk. `restored` é o conjunto ANTES da mudança.
+ * As linhas restauradas do mesmo ponto ficam em ordem, logo antes da âncora.
+ */
+export function toggleDeletedLine(
+  hunk: Pick<EditableHunk, "origLines" | "delLines">,
+  text: string,
+  restored: ReadonlySet<number>,
+  delIndex: number,
+  restore: boolean,
+): string {
+  const lines = toLines(text);
+  const del = hunk.delLines[delIndex];
+  const base = anchorPosition(hunk.origLines, lines, del.anchor);
+  // Restauradas do mesmo ponto que vêm depois desta ficam entre ela e a âncora.
+  const after = hunk.delLines.filter((d, k) => k > delIndex && d.anchor === del.anchor && restored.has(k)).length;
+  const pos = Math.max(0, base - after);
+
+  if (restore) {
+    lines.splice(pos, 0, del.text);
+    return lines.join("\n");
+  }
+
+  const expected = pos - 1;
+  if (lines[expected] === del.text) {
+    lines.splice(expected, 1);
+    return lines.join("\n");
+  }
+  // O usuário mexeu ao redor: remove a ocorrência mais próxima da posição esperada.
+  let best = -1;
+  lines.forEach((l, k) => {
+    if (l === del.text && (best === -1 || Math.abs(k - expected) < Math.abs(best - expected))) best = k;
+  });
+  if (best !== -1) lines.splice(best, 1);
+  return lines.join("\n");
 }
 
 /** Índice (0-based) onde o trecho do hunk começa no arquivo. */
@@ -107,6 +190,8 @@ export default function LocalChangeEditor(props: Props) {
   const [fileModel, setFileModel] = createSignal<FileModel | null>(null);
   const [hunks, setHunks] = createSignal<EditableHunk[]>([]);
   const [hunkTexts, setHunkTexts] = createSignal<string[]>([]);
+  /** Por hunk: índices das linhas removidas que foram restauradas. */
+  const [restoredLines, setRestoredLines] = createSignal<Set<number>[]>([]);
   const [fullText, setFullText] = createSignal("");
   const [confirmDiscard, setConfirmDiscard] = createSignal<null | (() => void)>(null);
 
@@ -162,7 +247,41 @@ export default function LocalChangeEditor(props: Props) {
     setFileModel(null);
     setHunks([]);
     setHunkTexts([]);
+    setRestoredLines([]);
     setFullText("");
+  };
+
+  const toggleRestore = (hunkIndexInList: number, delIndex: number) => {
+    const hunk = hunks()[hunkIndexInList];
+    if (!hunk) return;
+    const restored = restoredLines()[hunkIndexInList] ?? new Set<number>();
+    const restore = !restored.has(delIndex);
+    const text = hunkTexts()[hunkIndexInList] ?? "";
+    const nextText = toggleDeletedLine(hunk, text, restored, delIndex, restore);
+
+    const nextSet = new Set(restored);
+    if (restore) nextSet.add(delIndex);
+    else nextSet.delete(delIndex);
+
+    setHunkTexts(prev => prev.map((item, i) => (i === hunkIndexInList ? nextText : item)));
+    setRestoredLines(prev => {
+      const copy = [...prev];
+      copy[hunkIndexInList] = nextSet;
+      return copy;
+    });
+  };
+
+  /** Restaura (ou remove de novo) todas as linhas apagadas do hunk. */
+  const toggleRestoreAll = (hunkIndexInList: number) => {
+    const hunk = hunks()[hunkIndexInList];
+    if (!hunk) return;
+    const restored = restoredLines()[hunkIndexInList] ?? new Set<number>();
+    const restoreAll = restored.size < hunk.delLines.length;
+    // Restaura de trás pra frente / remove de trás pra frente para manter a ordem.
+    for (let k = hunk.delLines.length - 1; k >= 0; k--) {
+      const isRestored = (restoredLines()[hunkIndexInList] ?? new Set<number>()).has(k);
+      if (isRestored !== restoreAll) toggleRestore(hunkIndexInList, k);
+    }
   };
 
   // Trocar de arquivo (ou entre "preparadas"/"alterações") sai do modo de edição.
@@ -204,11 +323,13 @@ export default function LocalChangeEditor(props: Props) {
       if (inSync) {
         setHunks(parsed);
         setHunkTexts(parsed.map(hunk => hunk.origLines.join("\n")));
+        setRestoredLines(parsed.map(() => new Set<number>()));
         setMode("hunks");
       } else {
         if (parsed.length > 0) notify.info(tr().out_of_sync_title, tr().out_of_sync);
         setHunks([]);
         setHunkTexts([]);
+        setRestoredLines([]);
         enterFullMode(model);
       }
       setEditing(true);
@@ -403,23 +524,52 @@ export default function LocalChangeEditor(props: Props) {
                 {(hunk, index) => {
                   const text = () => hunkTexts()[index()] ?? "";
                   const changed = () => text() !== hunk.origLines.join("\n");
+                  const restoredCount = () => restoredLines()[index()]?.size ?? 0;
                   return (
                     <div class="overflow-hidden rounded-md border font-mono text-sm"
                       classList={{
                         "border-amber-400 dark:border-amber-600": changed(),
                         "border-gray-300 dark:border-gray-700": !changed(),
                       }}>
-                      <div class="bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600 opacity-80 dark:bg-slate-800 dark:text-blue-300">
-                        {hunk.header}
+                      <div class="flex items-center gap-2 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600 dark:bg-slate-800 dark:text-blue-300">
+                        <span class="min-w-0 flex-1 truncate opacity-80">{hunk.header}</span>
+                        <Show when={hunk.delLines.length > 1}>
+                          <button type="button"
+                            class="shrink-0 rounded px-2 py-0.5 font-semibold text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                            onClick={() => toggleRestoreAll(index())}>
+                            <i class={`fa-solid ${restoredCount() === hunk.delLines.length ? "fa-minus" : "fa-rotate-left"} mr-1`}></i>
+                            {restoredCount() === hunk.delLines.length ? tr().remove_all_again : tr().restore_all}
+                          </button>
+                        </Show>
                       </div>
                       <Show when={hunk.delLines.length > 0}>
-                        <div class="border-b border-gray-200 bg-red-100 dark:border-gray-700 dark:bg-red-900/30" title={tr().removed_lines}>
+                        <div class="border-b border-gray-200 dark:border-gray-700">
                           <For each={hunk.delLines}>
-                            {(line) => (
-                              <div class="whitespace-pre px-3 leading-6 text-red-900 opacity-70 line-through decoration-red-400/40 dark:text-red-200">
-                                <span class="mr-2 select-none">-</span>{line}
-                              </div>
-                            )}
+                            {(del, delIndex) => {
+                              const isRestored = () => restoredLines()[index()]?.has(delIndex()) ?? false;
+                              return (
+                                <label
+                                  class="flex cursor-pointer items-center gap-2 px-3 leading-6"
+                                  classList={{
+                                    "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200": !isRestored(),
+                                    "bg-green-100 text-green-900 dark:bg-green-900/30 dark:text-green-200": isRestored(),
+                                  }}
+                                  title={isRestored() ? tr().remove_line_again : tr().restore_line}>
+                                  <input
+                                    type="checkbox"
+                                    class="h-3.5 w-3.5 shrink-0 cursor-pointer accent-green-600"
+                                    checked={isRestored()}
+                                    onChange={() => toggleRestore(index(), delIndex())}
+                                  />
+                                  <span class="w-3 shrink-0 select-none text-center">{isRestored() ? "↺" : "-"}</span>
+                                  <span
+                                    class="min-w-0 whitespace-pre"
+                                    classList={{ "opacity-70 line-through decoration-red-400/40": !isRestored() }}>
+                                    {del.text}
+                                  </span>
+                                </label>
+                              );
+                            }}
                           </For>
                         </div>
                       </Show>

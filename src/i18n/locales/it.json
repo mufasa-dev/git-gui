@@ -1013,7 +1013,11 @@
     "new_file": "(nuovo file)",
     "cannot_edit_binary": "I file binari non possono essere modificati qui",
     "cannot_edit_deleted": "Il file è stato eliminato",
-    "cannot_edit_conflict": "Risolvi il conflitto prima di modificare"
+    "cannot_edit_conflict": "Risolvi il conflitto prima di modificare",
+    "restore_line": "Seleziona per ripristinare questa riga",
+    "remove_line_again": "Deseleziona per rimuovere di nuovo la riga",
+    "restore_all": "Ripristina tutte",
+    "remove_all_again": "Rimuovi di nuovo tutte"
   },
   "amend": {
     "no_commits": "Questo repository non ha ancora commit da correggere.",
