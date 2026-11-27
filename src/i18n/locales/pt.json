@@ -318,7 +318,15 @@
     "search_placeholder": "Filtrar commits (mensagem, hash, autor)...",
     "view_details": "Ver detalhes",
     "copy_sha": "Copiar SHA",
-    "sha_copied": "SHA copiado"
+    "sha_copied": "SHA copiado",
+    "graph_compact": "Gráfico compacto",
+    "graph_compact_hint": "Limita as raias do gráfico e encurta merges longos",
+    "my_commits": "Meus commits",
+    "highlight_mine": "Destacar meus commits",
+    "previous_mine": "Commit meu anterior (mais recente)",
+    "next_mine": "Próximo commit meu (mais antigo)",
+    "no_more_mine": "Nenhum outro commit seu nessa direção",
+    "no_user_email": "user.email não configurado no git"
   },
   "branch": {
     "change_branch": "Trocar de branch",

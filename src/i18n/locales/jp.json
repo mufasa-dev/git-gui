@@ -318,7 +318,15 @@
     "search_placeholder": "フィルタ (メッセージ、ハッシュ、作成者)...",
     "view_details": "詳細を表示",
     "copy_sha": "SHAをコピー",
-    "sha_copied": "SHAをコピーしました"
+    "sha_copied": "SHAをコピーしました",
+    "graph_compact": "コンパクトグラフ",
+    "graph_compact_hint": "グラフのレーン数を制限し、長いマージを短縮します",
+    "my_commits": "自分のコミット",
+    "highlight_mine": "自分のコミットを強調",
+    "previous_mine": "前の自分のコミット（新しい方）",
+    "next_mine": "次の自分のコミット（古い方）",
+    "no_more_mine": "この方向に自分のコミットはありません",
+    "no_user_email": "git の user.email が設定されていません"
   },
   "branch": {
     "change_branch": "ブランチを切り替える",

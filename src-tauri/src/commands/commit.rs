@@ -48,7 +48,10 @@ fn list_commits_from_git(
     let mut command = git_command(path);
     command.args([
         "log",
-        "--graph",
+        // O gráfico agora é calculado no front a partir de %P (pais).
+        // `--topo-order` mantém a mesma ordem que o `--graph` produzia, sem o
+        // custo de desenhar o ASCII (que fica enorme em repositórios com muitos merges).
+        "--topo-order",
         "--date=iso-strict",
         "--pretty=format:SEP%H|%an|%ae|%ad|%s|%P|%D",
     ]);

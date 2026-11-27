@@ -190,6 +190,39 @@ body,
     overflow: visible;
   }
 
+  .commit-graph-svg {
+    overflow: visible;
+  }
+
+  .commit-graph-overflow-band {
+    fill: rgba(100, 116, 139, 0.12);
+  }
+
+  .commit-graph-actions {
+    @apply flex shrink-0 items-center gap-1 mr-3;
+  }
+
+  .commit-graph-toggle {
+    @apply flex h-6 items-center gap-1 rounded-md px-2 text-xs text-gray-500 transition-colors;
+    @apply hover:bg-gray-200 dark:hover:bg-slate-700;
+  }
+
+  .commit-graph-toggle.active {
+    @apply bg-sky-500/15 text-sky-600 dark:text-sky-300;
+  }
+
+  .commit-graph-toggle:disabled {
+    @apply cursor-not-allowed opacity-30;
+  }
+
+  .cm-commit-item.commit-dimmed {
+    opacity: 0.4;
+  }
+
+  .cm-commit-item.commit-mine .commit-author-cell {
+    @apply font-semibold text-amber-600 dark:text-amber-300;
+  }
+
   @media (max-width: 850px) {
     .cm-commit-item {
       grid-template-columns: 4rem minmax(0, 1fr) minmax(6.5rem, 9rem) 6.5rem;

@@ -4,7 +4,8 @@ import ContextMenu, { ContextMenuItem } from "../ui/ContextMenu";
 import Dialog from "../ui/Dialog";
 import { CommitDetailsModal } from "./CommitDetailsModal";
 import { Repo } from "../../models/Repo.model";
-import { getCommitDetails, getCommits } from "../../services/gitService";
+import { getCommitDetails, getCommits, getGitConfig } from "../../services/gitService";
+import { buildCommitGraph } from "../../utils/commitGraph";
 import { formatRelativeDate } from "../../utils/date";
 import { CommitDetails } from "./CommitDetails";
 import { datepicker } from "../../directives/datepicker";
@@ -44,8 +45,24 @@ export default function CommitsList(props: Props) {
       commit.date,
       commit.ref_names,
       commit.parent_hashes,
-      commit.graph_symbol,
     ].join("|")).join("\u0000");
+  }
+
+  function readStoredFlag(key: string, fallback: boolean) {
+    try {
+      const value = localStorage.getItem(key);
+      return value === null ? fallback : value === "1";
+    } catch {
+      return fallback;
+    }
+  }
+
+  function storeFlag(key: string, value: boolean) {
+    try {
+      localStorage.setItem(key, value ? "1" : "0");
+    } catch {
+      /* ignora: preferência só de conveniência */
+    }
   }
 
   function parseDateInput(value: string, endOfDay = false) {
@@ -88,6 +105,39 @@ export default function CommitsList(props: Props) {
   const commitsOnly = createMemo(() => 
     commits().filter(c => c.is_commit)
   );
+
+  // ---- Gráfico ----
+  // Compacto: poucas raias visíveis e merges longos viram "tocos" com seta.
+  const [compactGraph, setCompactGraph] = createSignal(readStoredFlag("commits.compactGraph", true));
+  const [highlightMine, setHighlightMine] = createSignal(readStoredFlag("commits.highlightMine", false));
+  const [myEmail, setMyEmail] = createSignal("");
+
+  const graphRows = createMemo(() =>
+    buildCommitGraph(commitsOnly(), { longEdge: compactGraph() ? 30 : 400 })
+  );
+  const graphRowByHash = createMemo(() => {
+    const rows = graphRows();
+    const map = new Map<string, (typeof rows)[number]>();
+    commitsOnly().forEach((c, i) => map.set(c.hash, rows[i]));
+    return map;
+  });
+  const maxGraphLanes = createMemo(() => (compactGraph() ? 6 : 24));
+
+  const isMine = (c: any) => {
+    const email = myEmail();
+    return Boolean(email) && String(c?.email || "").toLowerCase() === email;
+  };
+
+  createEffect(() => {
+    const path = props.repo.path;
+    setMyEmail("");
+    if (!path) return;
+    getGitConfig(path, "user.email")
+      .then((email) => {
+        if (props.repo.path === path) setMyEmail(String(email || "").trim().toLowerCase());
+      })
+      .catch(() => setMyEmail(""));
+  });
 
   const filteredCommits = createMemo(() => {
     const term = searchTerm().trim().toLowerCase();
@@ -157,6 +207,43 @@ export default function CommitsList(props: Props) {
   });
 
   const totalPages = createMemo(() => Math.ceil(filteredCommits().length / itemsPerPage));
+
+  // Com filtro ativo os commits não são contíguos, então só os pontos fazem sentido.
+  const isFiltered = createMemo(() => filteredCommits().length !== commitsOnly().length);
+  const pageGraphRows = createMemo(() => {
+    const byHash = graphRowByHash();
+    return paginatedCommits().map(c => byHash.get(c.hash)!).filter(Boolean);
+  });
+  const pageHashes = createMemo(() => paginatedCommits().map(c => c.hash));
+  const myCommitsCount = createMemo(() => filteredCommits().reduce((n, c) => n + (isMine(c) ? 1 : 0), 0));
+
+  /** Vai para o próximo (direction 1) ou anterior (-1) commit do usuário. */
+  function goToMyCommit(direction: 1 | -1) {
+    const list = filteredCommits();
+    if (!list.length) return;
+    const selectedIndex = selectedCommit()
+      ? list.findIndex(c => c.hash === selectedCommit().hash)
+      : -1;
+    const from = selectedIndex !== -1
+      ? selectedIndex
+      : direction === 1
+        ? (currentPage() - 1) * itemsPerPage - 1
+        : currentPage() * itemsPerPage;
+
+    for (let i = from + direction; i >= 0 && i < list.length; i += direction) {
+      if (isMine(list[i])) {
+        setCurrentPage(Math.floor(i / itemsPerPage) + 1);
+        void selectCommit(list[i].hash);
+        requestAnimationFrame(() => {
+          document
+            .querySelector(`[data-commit-hash="${list[i].hash}"]`)
+            ?.scrollIntoView({ block: "center" });
+        });
+        return;
+      }
+    }
+    notify.info(t("commits").my_commits, t("commits").no_more_mine);
+  }
 
   createEffect(() => {
     searchTerm();
@@ -337,6 +424,50 @@ export default function CommitsList(props: Props) {
             </b>
             <span class="text-gray-500 ml-2">{t('common').showing} {paginatedCommits().length} {t('common').of} {filteredCommits().length}</span>
           </div>
+          <div class="commit-graph-actions">
+            <button
+              type="button"
+              class={`commit-graph-toggle ${compactGraph() ? "active" : ""}`}
+              onClick={() => { const v = !compactGraph(); setCompactGraph(v); storeFlag("commits.compactGraph", v); }}
+              title={t("commits").graph_compact_hint}
+            >
+              <i class={`fas ${compactGraph() ? "fa-compress" : "fa-expand"}`} aria-hidden="true" />
+              <span>{t("commits").graph_compact}</span>
+            </button>
+            <button
+              type="button"
+              class={`commit-graph-toggle ${highlightMine() ? "active" : ""}`}
+              disabled={!myEmail()}
+              onClick={() => { const v = !highlightMine(); setHighlightMine(v); storeFlag("commits.highlightMine", v); }}
+              title={myEmail() ? `${t("commits").highlight_mine} (${myEmail()})` : t("commits").no_user_email}
+            >
+              <i class="fas fa-user" aria-hidden="true" />
+              <span>{t("commits").my_commits}</span>
+              <Show when={myEmail()}>
+                <span class="opacity-70">({myCommitsCount()})</span>
+              </Show>
+            </button>
+            <Show when={highlightMine() && myCommitsCount() > 0}>
+              <button
+                type="button"
+                class="commit-graph-toggle"
+                onClick={() => goToMyCommit(-1)}
+                title={t("commits").previous_mine}
+                aria-label={t("commits").previous_mine}
+              >
+                <i class="fas fa-arrow-up" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="commit-graph-toggle"
+                onClick={() => goToMyCommit(1)}
+                title={t("commits").next_mine}
+                aria-label={t("commits").next_mine}
+              >
+                <i class="fas fa-arrow-down" aria-hidden="true" />
+              </button>
+            </Show>
+          </div>
           <div class="commit-pagination">
             <button
               type="button"
@@ -363,7 +494,16 @@ export default function CommitsList(props: Props) {
         {/* Lista de commits */}
         <div class="commit-list-viewport">
           <div class="commit-graph-column">
-            <CommitGraph commits={paginatedCommits()} rowHeight={35} />
+            <CommitGraph
+              rows={pageGraphRows()}
+              hashes={pageHashes()}
+              rowHeight={35}
+              maxLanes={maxGraphLanes()}
+              dotsOnly={isFiltered()}
+              selectedHash={selectedCommit()?.hash ?? null}
+              highlightActive={highlightMine() && Boolean(myEmail())}
+              isHighlighted={(index) => isMine(paginatedCommits()[index])}
+            />
           </div>
           <div class="commit-rows">
             <Show when={!loading()} fallback={<div class="p-4 text-center">{t('common').loading}</div>}>
@@ -372,7 +512,10 @@ export default function CommitsList(props: Props) {
                   <div
                     class={`cm-commit-item ${
                       selectedCommit()?.hash === c.hash ? "selected" : ""
-                    } ${menu() && contextHash() === c.hash ? "context-target" : ""}`}
+                    } ${menu() && contextHash() === c.hash ? "context-target" : ""} ${
+                      isMine(c) ? "commit-mine" : highlightMine() && myEmail() ? "commit-dimmed" : ""
+                    }`}
+                    data-commit-hash={c.hash}
                     onClick={() => selectCommit(c.hash)}
                     onContextMenu={(e) => showCommitMenu(e, c)}
                   >

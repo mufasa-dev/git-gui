@@ -318,7 +318,15 @@
     "search_placeholder": "Filter commits (message, hash, author)...",
     "view_details": "View details",
     "copy_sha": "Copy SHA",
-    "sha_copied": "SHA copied"
+    "sha_copied": "SHA copied",
+    "graph_compact": "Compact graph",
+    "graph_compact_hint": "Limits graph lanes and shortens long merges",
+    "my_commits": "My commits",
+    "highlight_mine": "Highlight my commits",
+    "previous_mine": "Previous commit of mine (newer)",
+    "next_mine": "Next commit of mine (older)",
+    "no_more_mine": "No more commits of yours in that direction",
+    "no_user_email": "git user.email is not configured"
   },
   "branch": {
     "change_branch": "Switch branch",
