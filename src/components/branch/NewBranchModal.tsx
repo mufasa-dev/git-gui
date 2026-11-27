@@ -1,31 +1,33 @@
-import { createSignal, createMemo, createEffect } from "solid-js";
+import { createSignal, createMemo, createEffect, on, Show } from "solid-js";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
 import { SearchableSelect } from "../ui/SearchableSelect";
 import { useApp } from "../../context/AppContext";
+import BranchTypePicker, { branchTypeTextClass, fullBranchName } from "./BranchTypePicker";
+import { CommitActionTarget, CommitCard } from "../commits/CommitActionModals";
 
 type Props = {
   open: boolean;
   repoPath?: string;
   branches: string[];
+  /**
+   * Quando informado, a branch nasce deste commit: o seletor de branch base
+   * some e o commit aparece no topo ("Criar branch a partir do commit").
+   */
+  baseCommit?: CommitActionTarget | null;
   onCancel: () => void;
   onCreate: (branchName: string, branchType: string, checkout: boolean, baseBranch: string) => void;
-  refreshBranches: (repoPath: string) => Promise<void>;
+  refreshBranches?: (repoPath: string) => Promise<void>;
 };
 
-export default function BranchSwitchModal(props: Props) {
+export default function NewBranchModal(props: Props) {
   const [branchName, setBranchName] = createSignal("");
   const [branchType, setBranchType] = createSignal("branch");
   const [checkout, setCheckout] = createSignal(true);
   const [baseBranch, setBaseBranch] = createSignal("main");
   const { t } = useApp();
 
-  const typeOptions = [
-    { value: "branch", label: "Branch" },
-    { value: "feature", label: "Feature" },
-    { value: "hotfix", label: "Hotfix" },
-    { value: "release", label: "Release" },
-  ];
+  const fromCommit = () => Boolean(props.baseCommit);
 
   const branchOptions = createMemo(() => {
     return props.branches.map(b => ({
@@ -50,10 +52,28 @@ export default function BranchSwitchModal(props: Props) {
     }
   });
 
+  // Cada abertura começa limpa.
+  createEffect(on(() => props.open, (open) => {
+    if (!open) return;
+    setBranchName("");
+    setBranchType("branch");
+    setCheckout(true);
+  }));
+
+  const canCreate = () => branchName().trim().length > 0;
+
+  const submit = () => {
+    if (!canCreate()) return;
+    const base = props.baseCommit?.hash ?? baseBranch();
+    props.onCreate(branchName().trim(), branchType(), checkout(), base);
+  };
+
+  const title = () => (fromCommit() ? t("commit_actions").create_branch : t('git').new_branch);
+
   return (
     <Dialog
       open={props.open}
-      title={t('git').new_branch}
+      title={title()}
       icon="fa-solid fa-code-branch"
       iconColor="text-blue-600 dark:text-blue-300"
       onClose={props.onCancel}
@@ -69,16 +89,31 @@ export default function BranchSwitchModal(props: Props) {
             </div>
             <div>
               <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-300">
-                {t('git').new_branch}
+                {title()}
               </p>
               <p class="mt-1 text-sm leading-5 text-gray-600 dark:text-gray-300">
-                {t('git').new_branch_description}
+                {fromCommit() ? t("commit_actions").create_branch_description : t('git').new_branch_description}
               </p>
             </div>
           </div>
+          <Show when={props.baseCommit}>
+            {(commit) => (
+              <div class="relative mt-4">
+                <CommitCard commit={commit()} accent="blue" />
+              </div>
+            )}
+          </Show>
         </div>
 
         <div class="space-y-5 p-6">
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+              <i class="fa-solid fa-layer-group text-blue-500"></i>
+              {t('common').type}
+            </label>
+            <BranchTypePicker value={branchType()} onChange={setBranchType} />
+          </div>
+
           <div class="space-y-2">
             <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
               <i class="fa-solid fa-pen-to-square text-blue-500"></i>
@@ -97,23 +132,21 @@ export default function BranchSwitchModal(props: Props) {
                 e.currentTarget.value = sanitized;
                 setBranchName(sanitized);
               }}
+              onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
             />
+            <Show when={branchName()}>
+              <div class="flex min-w-0 items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <i class="fa-solid fa-arrow-turn-up rotate-90 text-[10px]"></i>
+                <span class={`truncate font-mono font-semibold ${branchTypeTextClass(branchType())}`}>
+                  {fullBranchName(branchType(), branchName())}
+                </span>
+                <span>←</span>
+                <span class="truncate font-mono">{props.baseCommit ? props.baseCommit.hash.slice(0, 8) : baseBranch()}</span>
+              </div>
+            </Show>
           </div>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                <i class="fa-solid fa-layer-group text-blue-500"></i>
-                {t('common').type}
-              </label>
-              <SearchableSelect
-                options={typeOptions}
-                initialValue={branchType()}
-                onSelect={(val) => setBranchType(val)}
-                class="w-full"
-              />
-            </div>
-
+          <Show when={!fromCommit()}>
             <div class="space-y-2">
               <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
                 <i class="fa-solid fa-code-branch text-blue-500"></i>
@@ -127,7 +160,7 @@ export default function BranchSwitchModal(props: Props) {
                 class="w-full"
               />
             </div>
-          </div>
+          </Show>
 
           <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50/50 dark:border-gray-700 dark:bg-gray-900/40 dark:hover:border-blue-700 dark:hover:bg-blue-950/20">
             <input
@@ -156,13 +189,15 @@ export default function BranchSwitchModal(props: Props) {
           >
             {t('common').cancel}
           </Button>
-          <Button
-            class="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-md active:scale-[0.98]"
-            onClick={() => props.onCreate(branchName(), branchType(), checkout(), baseBranch())}
+          <button
+            type="button"
+            class="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blue-600"
+            onClick={submit}
+            disabled={!canCreate()}
           >
             <i class="fa-solid fa-code-branch"></i>
             {t('git').create_branch}
-          </Button>
+          </button>
         </div>
       </div>
     </Dialog>

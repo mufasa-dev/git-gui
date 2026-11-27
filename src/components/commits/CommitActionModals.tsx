@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, JSX, Show } from "solid-js";
 import Dialog from "../ui/Dialog";
 import { useApp } from "../../context/AppContext";
 import { notify } from "../../utils/notifications";
-import { cherryPick, cherryPickAbort, createBranch } from "../../services/gitService";
+import { cherryPick, cherryPickAbort } from "../../services/gitService";
 import { formatContributorName } from "../../utils/user";
 
 /** Dados mínimos de um commit para as ações (vem da lista ou dos detalhes). */
@@ -14,9 +14,6 @@ export type CommitActionTarget = {
   parents?: string[];
 };
 
-const inputClass =
-  "w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 text-sm text-gray-800 outline-none transition-all placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-900/50 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:bg-gray-900";
-
 const cancelButtonClass =
   "rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-red-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-red-500 dark:hover:bg-red-950/20 dark:hover:text-red-400";
 
@@ -24,7 +21,7 @@ const optionClass =
   "flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 transition-colors hover:border-blue-300 hover:bg-blue-50/50 dark:border-gray-700 dark:bg-gray-900/40 dark:hover:border-blue-700 dark:hover:bg-blue-950/20";
 
 /** Cartão compacto com o commit alvo (hash + mensagem + autor). */
-function CommitCard(props: { commit: CommitActionTarget; accent: "blue" | "violet" }) {
+export function CommitCard(props: { commit: CommitActionTarget; accent: "blue" | "violet" }) {
   return (
     <div class="flex min-w-0 items-center gap-3 rounded-xl border border-gray-200 bg-white/70 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900/40">
       <span
@@ -90,172 +87,6 @@ function Hero(props: { icon: string; color: "blue" | "violet"; title: string; de
         <div class="relative mt-4">{props.children}</div>
       </Show>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Criar branch a partir de um commit
-// ---------------------------------------------------------------------------
-
-type CreateBranchProps = {
-  repoPath: string;
-  commit: CommitActionTarget | null;
-  onClose: () => void;
-  onCreated: (branchName: string, checkedOut: boolean) => Promise<void> | void;
-};
-
-const BRANCH_TYPES = [
-  { value: "branch", label: "Branch", icon: "fa-solid fa-code-branch" },
-  { value: "feature", label: "Feature", icon: "fa-solid fa-lightbulb" },
-  { value: "hotfix", label: "Hotfix", icon: "fa-solid fa-bug" },
-  { value: "release", label: "Release", icon: "fa-solid fa-rocket" },
-];
-
-export function CreateBranchFromCommitModal(props: CreateBranchProps) {
-  const { t } = useApp();
-  const tr = () => t("commit_actions");
-  const [name, setName] = createSignal("");
-  const [type, setType] = createSignal("branch");
-  const [checkout, setCheckout] = createSignal(true);
-  const [saving, setSaving] = createSignal(false);
-
-  createEffect(() => {
-    if (props.commit) {
-      setName("");
-      setType("branch");
-      setCheckout(true);
-    }
-  });
-
-  const fullName = () => (type() === "branch" ? name() : `${type()}/${name()}`);
-
-  const submit = async () => {
-    const commit = props.commit;
-    if (!commit || saving()) return;
-    if (!name().trim()) {
-      notify.error(tr().create_branch, tr().branch_name_required);
-      return;
-    }
-    setSaving(true);
-    try {
-      const created = await createBranch(name().trim(), type(), checkout(), commit.hash, props.repoPath);
-      notify.success(tr().create_branch, tr().branch_created.replace("{{branch}}", created || fullName()));
-      props.onClose();
-      await props.onCreated(created || fullName(), checkout());
-    } catch (error) {
-      notify.error(tr().create_branch, String(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={Boolean(props.commit)}
-      title={tr().create_branch}
-      icon="fa-solid fa-code-branch"
-      iconColor="text-blue-600 dark:text-blue-300"
-      onClose={() => !saving() && props.onClose()}
-      width="min(520px, 92vw)"
-      bodyClass="p-0"
-    >
-      <Show when={props.commit}>
-        {(commit) => (
-          <div class="rounded-b-xl text-gray-700 dark:text-gray-200">
-            <Hero icon="fa-solid fa-code-branch" color="blue" title={tr().create_branch} description={tr().create_branch_description}>
-              <CommitCard commit={commit()} accent="blue" />
-            </Hero>
-
-            <div class="space-y-5 p-6">
-              <div class="space-y-2">
-                <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                  <i class="fa-solid fa-layer-group text-blue-500"></i>
-                  {t("common").type}
-                </label>
-                <div class="grid grid-cols-4 gap-2">
-                  <For each={BRANCH_TYPES}>
-                    {(option) => (
-                      <button
-                        type="button"
-                        class="flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs font-semibold transition-all"
-                        classList={{
-                          "border-blue-500 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-950/40 dark:text-blue-300": type() === option.value,
-                          "border-gray-200 bg-gray-50 text-gray-600 hover:border-blue-300 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300": type() !== option.value,
-                        }}
-                        onClick={() => setType(option.value)}
-                        disabled={saving()}
-                      >
-                        <i class={option.icon}></i>
-                        {option.label}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </div>
-
-              <div class="space-y-2">
-                <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                  <i class="fa-solid fa-pen-to-square text-blue-500"></i>
-                  {t("git").name_branch}
-                </label>
-                <input
-                  type="text"
-                  class={inputClass}
-                  placeholder={t("common").example + ": hotfix-login"}
-                  value={name()}
-                  disabled={saving()}
-                  autofocus
-                  onInput={(e) => {
-                    const sanitized = e.currentTarget.value.replace(/\s/g, "_").replace(/[~^:?*\[\\]/g, "");
-                    e.currentTarget.value = sanitized;
-                    setName(sanitized);
-                  }}
-                  onKeyDown={(e) => { if (e.key === "Enter") void submit(); }}
-                />
-                <Show when={name()}>
-                  <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                    <i class="fa-solid fa-arrow-turn-up rotate-90 text-[10px]"></i>
-                    <span class="font-mono font-semibold text-blue-600 dark:text-blue-300">{fullName()}</span>
-                    <span>←</span>
-                    <span class="font-mono">{commit().hash.slice(0, 8)}</span>
-                  </div>
-                </Show>
-              </div>
-
-              <label class={optionClass}>
-                <input
-                  type="checkbox"
-                  class="h-4 w-4 cursor-pointer accent-blue-600"
-                  checked={checkout()}
-                  disabled={saving()}
-                  onChange={(e) => setCheckout(e.currentTarget.checked)}
-                />
-                <span class="flex-1">
-                  <span class="block text-sm font-semibold text-gray-800 dark:text-gray-100">{t("git").checkout_new_branch}</span>
-                  <span class="block text-xs text-gray-500 dark:text-gray-400">{t("git").checkout_new_branch_description}</span>
-                </span>
-                <i class="fa-solid fa-arrow-right-to-bracket text-blue-500"></i>
-              </label>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/40">
-              <button type="button" class={cancelButtonClass} onClick={props.onClose} disabled={saving()}>
-                {t("common").cancel}
-              </button>
-              <button
-                type="button"
-                class="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={submit}
-                disabled={saving() || !name().trim()}
-              >
-                <i class={saving() ? "fa-solid fa-spinner animate-spin" : "fa-solid fa-code-branch"}></i>
-                {t("git").create_branch}
-              </button>
-            </div>
-          </div>
-        )}
-      </Show>
-    </Dialog>
   );
 }
 

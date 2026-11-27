@@ -6,7 +6,7 @@ import BranchList from "../branch/Branchlist";
 import { buildTree } from "../ui/TreeView";
 import CommitsList from "../commits/CommitsList";
 import { LocalChanges } from "./LocalChanges";
-import { checkoutBranch, getLocalChanges, openPullRequestUrl as openPullRequestRemote, resetHard, stashChanges, stashPop } from "../../services/gitService";
+import { checkoutBranch, createBranch, getLocalChanges, openPullRequestUrl as openPullRequestRemote, resetHard, stashChanges, stashPop } from "../../services/gitService";
 import BranchSwitchModal from "../branch/BranchSwitchModal";
 import { notify } from "../../utils/notifications";
 import { useLoading } from "../ui/LoadingContext";
@@ -17,7 +17,8 @@ import { GitProvider } from "../../utils/gitProvider";
 import StashList from "./StashList";
 import TagList from "./TagList";
 import CreateTagModal from "./CreateTagModal";
-import { CherryPickModal, CommitActionTarget, CreateBranchFromCommitModal } from "../commits/CommitActionModals";
+import { CherryPickModal, CommitActionTarget } from "../commits/CommitActionModals";
+import NewBranchModal from "../branch/NewBranchModal";
 
 type Props = {
   repo: Repo;
@@ -50,6 +51,21 @@ export default function RepoView(props: Props) {
   const [branchFromCommit, setBranchFromCommit] = createSignal<CommitActionTarget | null>(null);
   const [cherryPickCommit, setCherryPickCommit] = createSignal<CommitActionTarget | null>(null);
   const { t } = useApp();
+
+  const createBranchFromCommit = async (name: string, type: string, checkout: boolean, commitHash: string) => {
+    showLoading(t("commit_actions").create_branch);
+    try {
+      const created = await createBranch(name, type, checkout, commitHash, props.repo.path);
+      notify.success(t("commit_actions").create_branch, t("commit_actions").branch_created.replace("{{branch}}", created));
+      setBranchFromCommit(null);
+      await props.refreshBranches(props.repo.path);
+      if (checkout) selectBranch(created);
+    } catch (error) {
+      notify.error(t("commit_actions").create_branch, String(error));
+    } finally {
+      hideLoading();
+    }
+  };
 
   const startResize = () => setIsResizing(true);
   const stopResize = () => setIsResizing(false);
@@ -318,14 +334,13 @@ export default function RepoView(props: Props) {
         onCreated={() => props.refreshBranches(props.repo.path)}
       />
 
-      <CreateBranchFromCommitModal
+      <NewBranchModal
+        open={Boolean(branchFromCommit())}
         repoPath={props.repo.path}
-        commit={branchFromCommit()}
-        onClose={() => setBranchFromCommit(null)}
-        onCreated={async (branch, checkedOut) => {
-          await props.refreshBranches(props.repo.path);
-          if (checkedOut) selectBranch(branch);
-        }}
+        branches={props.repo.branches.map((b) => b.name)}
+        baseCommit={branchFromCommit()}
+        onCancel={() => setBranchFromCommit(null)}
+        onCreate={createBranchFromCommit}
       />
 
       <CherryPickModal
