@@ -15,6 +15,7 @@ import { GitProvider } from "../../utils/gitProvider";
 import { Repo } from "../../models/Repo.model";
 import { Diff } from "../../models/Diff.model";
 import { TextWithCards, useCardModal } from "../board/useCardModal";
+import { CommitActionTarget } from "./CommitActionModals";
 
 type CommitDetailsProps = {
   commit: any;
@@ -29,6 +30,8 @@ type CommitDetailsProps = {
   isLogged?: boolean;
   selectCommit: (hash: string) => void;
   onCreateTag?: (commit: { hash: string; subject: string }) => void;
+  onCreateBranch?: (commit: CommitActionTarget) => void;
+  onCherryPick?: (commit: CommitActionTarget) => void;
 };
 
 const fileStatusClass = (status: string) => {
@@ -64,6 +67,12 @@ export function CommitDetails(props: CommitDetailsProps) {
   const [modalUserProfileOpen, setModalUserProfileOpen] = createSignal(false);
   let diffRequestId = 0;
   const { t, locale } = useApp();
+  const actionTarget = (): CommitActionTarget => ({
+    hash: props.commit.hash,
+    subject: props.commit.subject,
+    author: props.commit.authorName,
+    parents: props.commit.parents || [],
+  });
   const [shaCopied, setShaCopied] = createSignal(false);
   const { openCard, CardModal } = useCardModal(() => ({
     repoPath: repository().path,
@@ -213,6 +222,28 @@ export function CommitDetails(props: CommitDetailsProps) {
                         <span>{formatDate(props.commit.authorDate, locale())}</span>
                       </div>
                     </div>
+                    <Show when={props.onCreateBranch}>
+                      <button
+                        type="button"
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 transition-colors hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300"
+                        title={t("commit_actions").create_branch_here}
+                        aria-label={t("commit_actions").create_branch_here}
+                        onClick={() => props.onCreateBranch?.(actionTarget())}
+                      >
+                        <i class="fa-solid fa-code-branch text-[10px] " aria-hidden="true"></i>
+                      </button>
+                    </Show>
+                    <Show when={props.onCherryPick}>
+                      <button
+                        type="button"
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 transition-colors hover:bg-violet-100 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-300"
+                        title={t("commit_actions").cherry_pick_here}
+                        aria-label={t("commit_actions").cherry_pick_here}
+                        onClick={() => props.onCherryPick?.(actionTarget())}
+                      >
+                        <i class="fa-solid fa-wand-magic-sparkles text-[10px] " aria-hidden="true"></i>
+                      </button>
+                    </Show>
                     <Show when={props.onCreateTag}>
                       <button
                         type="button"

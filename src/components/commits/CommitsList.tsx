@@ -16,6 +16,7 @@ import { formatContributorName } from "../../utils/user";
 import { useApp } from "../../context/AppContext";
 import CommitGraph from "./CommitGraph";
 import { GitProvider } from "../../utils/gitProvider";
+import { CommitActionTarget } from "./CommitActionModals";
 
 declare module "solid-js" {
   namespace JSX {
@@ -33,6 +34,8 @@ type Props = {
   org: string;
   isLogged: boolean;
   onCreateTag?: (commit: { hash: string; subject: string }) => void;
+  onCreateBranch?: (commit: CommitActionTarget) => void;
+  onCherryPick?: (commit: CommitActionTarget) => void;
 }
 
 export default function CommitsList(props: Props) {
@@ -343,20 +346,31 @@ export default function CommitsList(props: Props) {
   function showCommitMenu(e: MouseEvent, commit: any) {
     e.preventDefault();
     e.stopPropagation();
+    const target: CommitActionTarget = {
+      hash: commit.hash,
+      subject: commit.message,
+      author: commit.author,
+      parents: String(commit.parent_hashes || "").split(" ").filter(Boolean),
+    };
     const items: ContextMenuItem[] = [
-      { label: t("commits").view_details, action: () => void openCommitModal(commit.hash) },
-      { label: t("commits").copy_sha, action: () => void copyCommitSha(commit.hash) },
+      { label: t("commits").view_details, icon: "fa-solid fa-circle-info", action: () => void openCommitModal(commit.hash) },
+      { label: t("commits").copy_sha, icon: "fa-regular fa-copy", action: () => void copyCommitSha(commit.hash), hr: true },
     ];
+    if (props.onCreateBranch) {
+      items.push({ label: t("commit_actions").create_branch_here, icon: "fa-solid fa-code-branch", action: () => props.onCreateBranch?.(target) });
+    }
+    if (props.onCherryPick) {
+      items.push({ label: t("commit_actions").cherry_pick_here, icon: "fa-solid fa-wand-magic-sparkles", action: () => props.onCherryPick?.(target) });
+    }
     if (props.onCreateTag) {
       items.push({
         label: t("tag").create,
+        icon: "fa-solid fa-tag",
         action: () => props.onCreateTag?.({ hash: commit.hash, subject: commit.message }),
       });
     }
-    // Mantém o menu dentro da janela.
-    const x = Math.min(e.clientX, window.innerWidth - 200);
-    const y = Math.min(e.clientY, window.innerHeight - 140);
-    setMenu({ x, y, items });
+    // O ContextMenu já se reposiciona para caber na janela.
+    setMenu({ x: e.clientX, y: e.clientY, items });
     setContextHash(commit.hash);
   }
 
@@ -563,6 +577,8 @@ export default function CommitsList(props: Props) {
           org={props.org}
           isLogged={props.isLogged}
           onCreateTag={props.onCreateTag}
+          onCreateBranch={props.onCreateBranch}
+          onCherryPick={props.onCherryPick}
         />
       </div>
 
@@ -598,6 +614,8 @@ export default function CommitsList(props: Props) {
           org={props.org}
           isLogged={props.isLogged}
           onCreateTag={props.onCreateTag}
+          onCreateBranch={props.onCreateBranch}
+          onCherryPick={props.onCherryPick}
         />
       </Dialog>
     </div>

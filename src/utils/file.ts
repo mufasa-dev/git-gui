@@ -235,6 +235,7 @@ export const TAG_MAPPING: Record<string, string> = {
   ft: "feat",
   fet: "feat",
   featt: "feat",
+  feta: "feat",
   fewat: "feat",
   bcfmarkup: "feat",
   // Fixes

@@ -17,6 +17,7 @@ import { GitProvider } from "../../utils/gitProvider";
 import StashList from "./StashList";
 import TagList from "./TagList";
 import CreateTagModal from "./CreateTagModal";
+import { CherryPickModal, CommitActionTarget, CreateBranchFromCommitModal } from "../commits/CommitActionModals";
 
 type Props = {
   repo: Repo;
@@ -46,6 +47,8 @@ export default function RepoView(props: Props) {
   const [isUserConfigOpen, setIsUserConfigOpen] = createSignal(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = createSignal(false);
   const [tagTargetCommit, setTagTargetCommit] = createSignal<string | null>(null);
+  const [branchFromCommit, setBranchFromCommit] = createSignal<CommitActionTarget | null>(null);
+  const [cherryPickCommit, setCherryPickCommit] = createSignal<CommitActionTarget | null>(null);
   const { t } = useApp();
 
   const startResize = () => setIsResizing(true);
@@ -287,6 +290,8 @@ export default function RepoView(props: Props) {
           isLogged={props.isLogged}
           branch={selectedRef() || props.repo.activeBranch}
           onCreateTag={(commit) => setTagTargetCommit(commit.hash)}
+          onCreateBranch={setBranchFromCommit}
+          onCherryPick={setCherryPickCommit}
         />
       )}
       {viewMode() === "changes" && <LocalChanges repo={props.repo}/>}
@@ -311,6 +316,25 @@ export default function RepoView(props: Props) {
         targetCommit={tagTargetCommit() ?? ""}
         onClose={() => setTagTargetCommit(null)}
         onCreated={() => props.refreshBranches(props.repo.path)}
+      />
+
+      <CreateBranchFromCommitModal
+        repoPath={props.repo.path}
+        commit={branchFromCommit()}
+        onClose={() => setBranchFromCommit(null)}
+        onCreated={async (branch, checkedOut) => {
+          await props.refreshBranches(props.repo.path);
+          if (checkedOut) selectBranch(branch);
+        }}
+      />
+
+      <CherryPickModal
+        repoPath={props.repo.path}
+        currentBranch={props.repo.activeBranch || ""}
+        commit={cherryPickCommit()}
+        onClose={() => setCherryPickCommit(null)}
+        onChanged={() => props.refreshBranches(props.repo.path)}
+        onResolveConflicts={() => setViewMode("changes")}
       />
     </div>
   );

@@ -608,3 +608,36 @@ export async function createGitattributes(repoPath: string): Promise<void> {
 export async function discardPatch(repoPath: string, patch: string): Promise<void> {
   await invoke("discard_patch", { repoPath, patch });
 }
+
+export type CherryPickStatus = "applied" | "conflict" | "empty";
+
+export type CherryPickResult = {
+  status: CherryPickStatus;
+  output: string;
+  conflicted_files: string[];
+};
+
+export type CherryPickOptions = {
+  /** Adiciona "(cherry picked from commit ...)" na mensagem (git cherry-pick -x). */
+  recordOrigin?: boolean;
+  /** Só aplica as mudanças, sem criar o commit (git cherry-pick --no-commit). */
+  noCommit?: boolean;
+  /** Para commits de merge: número do pai usado como linha principal (-m). */
+  mainline?: number;
+};
+
+/** Aplica um commit na branch atual (git cherry-pick). */
+export async function cherryPick(repoPath: string, hash: string, options: CherryPickOptions = {}): Promise<CherryPickResult> {
+  return await invoke<CherryPickResult>("cherry_pick", {
+    repoPath,
+    hash,
+    recordOrigin: Boolean(options.recordOrigin),
+    noCommit: Boolean(options.noCommit),
+    mainline: options.mainline ?? null,
+  });
+}
+
+/** Desfaz um cherry-pick que parou com conflitos. */
+export async function cherryPickAbort(repoPath: string): Promise<void> {
+  await invoke("cherry_pick_abort", { repoPath });
+}

@@ -4,6 +4,7 @@ import FileIcon from '../ui/FileIcon';
 import ContextMenu, { ContextMenuItem } from '../ui/ContextMenu';
 import Dialog from '../ui/Dialog';
 import { openVsCode } from '../../services/openService';
+import vsCodeIcon from '../../assets/vscode.png';
 import { notify } from '../../utils/notifications';
 import { useApp } from '../../context/AppContext';
 import {
@@ -72,6 +73,7 @@ export const TestRunner = (props: { repo: any }) => {
   const [testMenuVisible, setTestMenuVisible] = createSignal(false);
   const [testMenuPosition, setTestMenuPosition] = createSignal({ x: 0, y: 0 });
   const [contextTest, setContextTest] = createSignal<TestSpec | null>(null);
+  const [contextSuite, setContextSuite] = createSignal<string | null>(null);
   const [consoleOpen, setConsoleOpenSignal] = createSignal(localStorage.getItem(CONSOLE_OPEN_KEY) !== 'false');
   const [consoleHeight, setConsoleHeight] = createSignal(Number(localStorage.getItem(CONSOLE_HEIGHT_KEY)) || 220);
   const [autoScroll, setAutoScroll] = createSignal(true);
@@ -232,10 +234,31 @@ export const TestRunner = (props: { repo: any }) => {
     }
   };
 
+  /** Abre no VS Code o arquivo da suíte (usa o primeiro teste com arquivo conhecido). */
+  const openSuiteInVsCode = async (suite: string) => {
+    const tests = groupedSpecs()[suite]?.tests || [];
+    const spec = tests.find(test => resolveTestFilePath(test)) || tests[0];
+    if (!spec) {
+      notify.error(tt().test, tt().file_not_found);
+      return;
+    }
+    await openTestInVsCode(spec);
+  };
+
+  const showSuiteContextMenu = (event: MouseEvent, suite: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextTest(null);
+    setContextSuite(suite);
+    setTestMenuPosition({ x: event.clientX, y: event.clientY });
+    setTestMenuVisible(true);
+  };
+
   const showTestContextMenu = (event: MouseEvent, spec: TestSpec) => {
     // Se há texto selecionado, deixa o menu nativo (Copiar) aparecer
     if (window.getSelection()?.toString()) return;
     event.preventDefault();
+    setContextSuite(null);
     setContextTest(spec);
     setTestMenuPosition({ x: event.clientX, y: event.clientY });
     setTestMenuVisible(true);
@@ -244,16 +267,25 @@ export const TestRunner = (props: { repo: any }) => {
   const hideTestContextMenu = () => {
     setTestMenuVisible(false);
     setContextTest(null);
+    setContextSuite(null);
   };
 
   const testContextItems = (): ContextMenuItem[] => {
+    const suite = contextSuite();
+    if (suite) {
+      return [
+        { label: tt().rerun, icon: 'fa-solid fa-rotate-right', disabled: busy(), action: () => runSuite(session(), suite) },
+        { label: tt().copy_suite, icon: 'fa-regular fa-copy', action: () => copyToClipboard(buildReport(session(), { suite })) },
+        { label: tt().open_file_vscode, icon: 'fa-solid fa-up-right-from-square', action: () => void openSuiteInVsCode(suite) },
+      ];
+    }
     const spec = contextTest();
     if (!spec) return [];
     const items: ContextMenuItem[] = [];
-    if (!busy()) items.push({ label: tt().rerun, action: () => runSingleTest(session(), spec) });
-    items.push({ label: tt().copy_name, action: () => copyToClipboard(spec.name) });
-    if (spec.status === 'fail') items.push({ label: tt().copy_error, action: () => copyToClipboard(formatSpecForCopy(spec)) });
-    items.push({ label: tt().open_vscode, action: () => openTestInVsCode(spec) });
+    items.push({ label: tt().rerun, icon: 'fa-solid fa-rotate-right', disabled: busy(), action: () => runSingleTest(session(), spec) });
+    items.push({ label: tt().copy_name, icon: 'fa-regular fa-copy', action: () => copyToClipboard(spec.name) });
+    if (spec.status === 'fail') items.push({ label: tt().copy_error, icon: 'fa-solid fa-bug', action: () => copyToClipboard(formatSpecForCopy(spec)) });
+    items.push({ label: tt().open_file_vscode, icon: 'fa-solid fa-up-right-from-square', action: () => void openTestInVsCode(spec) });
     return items;
   };
 
@@ -693,6 +725,14 @@ export const TestRunner = (props: { repo: any }) => {
               <i class="fa-regular fa-copy text-[11px]"></i>
             </button>
             <button
+              onClick={() => void openSuiteInVsCode(selectedSuite()!)}
+              title={tt().open_file_vscode}
+              aria-label={tt().open_file_vscode}
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 transition-all hover:bg-sky-600 dark:bg-gray-700"
+            >
+              <img src={vsCodeIcon} alt="VS Code" class="h-3.5 w-3.5" />
+            </button>
+            <button
               onClick={() => runSuite(session(), selectedSuite()!)}
               disabled={busy()}
               title={tt().rerun}
@@ -1003,6 +1043,7 @@ export const TestRunner = (props: { repo: any }) => {
               {(suite) => (
                 <div
                   onClick={() => session().setSelectedSuite(suite)}
+                  onContextMenu={(event) => showSuiteContextMenu(event, suite)}
                   class={`flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-all ${
                     selectedSuite() === suite
                       ? 'border-blue-400/50 bg-blue-500 text-white shadow-sm shadow-blue-900/20'
@@ -1058,7 +1099,7 @@ export const TestRunner = (props: { repo: any }) => {
 
       <Show when={testMenuVisible()}>
         <ContextMenu
-          name={contextTest()?.name || 'Teste'}
+          name={contextSuite() || contextTest()?.name || tt().test}
           items={testContextItems()}
           position={testMenuPosition()}
           onClose={hideTestContextMenu}

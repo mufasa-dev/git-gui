@@ -121,3 +121,119 @@ pub fn save_worktree_file(repo_path: String, file: String, content: String) -> R
     let full = resolve_worktree_path(&repo_path, &file)?;
     std::fs::write(&full, content.as_bytes()).map_err(|e| e.to_string())
 }
+
+/// Resultado de um cherry-pick: `applied` (commit criado ou mudanças aplicadas
+/// com --no-commit), `conflict` (parou com conflitos para resolver em Alterações)
+/// ou `empty` (as mudanças já existiam na branch; nada foi aplicado).
+#[derive(serde::Serialize)]
+pub struct CherryPickResult {
+    pub status: String,
+    pub output: String,
+    pub conflicted_files: Vec<String>,
+}
+
+fn cherry_pick_in_progress(repo_path: &str) -> bool {
+    git2::Repository::open(repo_path)
+        .map(|repo| {
+            matches!(
+                repo.state(),
+                git2::RepositoryState::CherryPick | git2::RepositoryState::CherryPickSequence
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn conflicted_files(repo_path: &str) -> Vec<String> {
+    git_command(repo_path)
+        .args(["diff", "--name-only", "--diff-filter=U"])
+        .output()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Aplica o commit `hash` na branch atual.
+/// - `record_origin`: adiciona "(cherry picked from commit ...)" na mensagem (-x).
+/// - `no_commit`: só aplica as mudanças no working tree/index (--no-commit).
+/// - `mainline`: obrigatório para commits de merge (qual pai é a linha principal, -m).
+#[tauri::command]
+pub async fn cherry_pick(
+    repo_path: String,
+    hash: String,
+    record_origin: bool,
+    no_commit: bool,
+    mainline: Option<u32>,
+) -> Result<CherryPickResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if cherry_pick_in_progress(&repo_path) {
+            return Err("Já existe um cherry-pick em andamento. Conclua ou aborte antes de iniciar outro.".to_string());
+        }
+
+        let mut command = git_command(&repo_path);
+        command.arg("cherry-pick");
+        if record_origin && !no_commit {
+            command.arg("-x");
+        }
+        if no_commit {
+            command.arg("--no-commit");
+        }
+        if let Some(parent) = mainline {
+            command.args(["-m", &parent.to_string()]);
+        }
+        command.arg(&hash);
+
+        let output = command.output().map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let combined = format!("{}{}", stdout, stderr).trim().to_string();
+
+        if output.status.success() {
+            return Ok(CherryPickResult { status: "applied".into(), output: combined, conflicted_files: vec![] });
+        }
+
+        let lower = combined.to_lowercase();
+        // Mudanças já presentes na branch: o git para com um cherry-pick "vazio".
+        if lower.contains("is now empty") || lower.contains("nothing to commit") {
+            if cherry_pick_in_progress(&repo_path) {
+                let _ = git_command(&repo_path).args(["cherry-pick", "--abort"]).output();
+            }
+            return Ok(CherryPickResult { status: "empty".into(), output: combined, conflicted_files: vec![] });
+        }
+
+        let files = conflicted_files(&repo_path);
+        if !files.is_empty() || (cherry_pick_in_progress(&repo_path) && lower.contains("conflict")) {
+            return Ok(CherryPickResult { status: "conflict".into(), output: combined, conflicted_files: files });
+        }
+
+        // Falhou sem deixar nada pela metade (ex.: alterações locais seriam sobrescritas).
+        if cherry_pick_in_progress(&repo_path) {
+            let _ = git_command(&repo_path).args(["cherry-pick", "--abort"]).output();
+        }
+        Err(if combined.is_empty() { "Falha ao executar o cherry-pick".to_string() } else { combined })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Desfaz um cherry-pick que parou com conflito (`git cherry-pick --abort`).
+#[tauri::command]
+pub async fn cherry_pick_abort(repo_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = git_command(&repo_path)
+            .args(["cherry-pick", "--abort"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
