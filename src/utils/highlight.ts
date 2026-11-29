@@ -4,7 +4,9 @@ const keywordMap: Record<string, string[]> = {
     js: ['const', 'let', 'async', 'await', 'return', 'export', 'import', 'from', 'default', 'function', 'class', 'if', 'else'],
     ts: ['const', 'let', 'async', 'await', 'return', 'type', 'interface', 'enum', 'readonly', 'public', 'private', 'protected',
         'import', 'from', 'declare', 'module', 'namespace', 'export', 'function', 'if', 'else', 'try', 'catch', 'get', 'this.', 'class'],
-    rs: ['pub', 'fn', 'match', 'impl', 'mut', 'use', 'let', 'return', 'mod', 'crate', 'async', 'if'],
+    rs: ['pub', 'fn', 'match', 'impl', 'mut', 'use', 'let', 'const', 'static', 'return', 'mod', 'crate', 'async', 'await',
+        'if', 'else', 'for', 'in', 'while', 'loop', 'break', 'continue', 'struct', 'enum', 'trait', 'type', 'where',
+        'as', 'ref', 'move', 'dyn', 'unsafe', 'extern', 'super', 'self', 'Self'],
     go: ['func', 'chan', 'defer', 'go', 'select', 'package', 'type', 'struct', 'interface', 'map', 'range', 'if', 'else', 'for', 'return', 'var'],
     java: [
         'public', 'private', 'protected', 'static', 'final', 'class', 'interface', 'enum',
@@ -286,6 +288,61 @@ const graphqlPatterns = [
     }
 ];
 
+// ---------- Rust ----------
+const RS_KEYWORD = "text-fuchsia-500 dark:text-purple-400";
+const RS_VARIABLE = "text-sky-700 dark:text-sky-300";
+const RS_CONSTANT = "text-cyan-600 dark:text-cyan-300";
+const RS_TYPE = "text-teal-500 dark:text-teal-300";
+const RS_BINDING_SKIP = new Set(["mut", "ref", "_"]);
+
+const rsSpan = (cls: string, text: string) => `<span class="${cls}">${text}</span>`;
+
+/**
+ * Colore os nomes num padrão de ligação (`x`, `(k, v)`, `Some((k, v))`, `mut x`).
+ * O texto já chega com HTML escapado, então entidades (`&amp;`) passam intactas.
+ */
+const rsBindings = (pattern: string) =>
+    pattern.replace(/&[a-z]+;|[A-Za-z_][A-Za-z0-9_]*/g, (token) => {
+        if (token.startsWith("&")) return token;
+        if (RS_BINDING_SKIP.has(token)) return rsSpan(RS_KEYWORD, token);
+        if (/^[A-Z][A-Z0-9_]+$/.test(token)) return rsSpan(RS_CONSTANT, token);
+        if (/^[A-Z]/.test(token)) return rsSpan(RS_TYPE, token);
+        return rsSpan(RS_VARIABLE, token);
+    });
+
+/** Regras do Rust que precisam rodar antes das palavras-chave genéricas. */
+const rustDeclarationPatterns = [
+    // const NOME / static NOME / static mut NOME (não confunde com `const fn`)
+    {
+        name: "rs-const",
+        regex: /\b(const|static)(\s+)(mut\s+)?(?!fn\b|unsafe\b|async\b)([A-Za-z_][A-Za-z0-9_]*)/g,
+        formatter: (_m: string, kw: string, ws: string, mut?: string, name?: string) =>
+            `${rsSpan(RS_KEYWORD, kw)}${ws}${mut ? rsSpan(RS_KEYWORD, mut.trimEnd()) + mut.slice(mut.trimEnd().length) : ""}${rsSpan(RS_CONSTANT, name ?? "")}`,
+    },
+    // for x in / for (i, item) in
+    {
+        name: "rs-for",
+        regex: /\b(for)(\s+)(.+?)(\s+)(in)\b/g,
+        formatter: (_m: string, kw: string, ws: string, binding?: string, ws2?: string, inKw?: string) =>
+            `${rsSpan(RS_KEYWORD, kw)}${ws}${rsBindings(binding ?? "")}${ws2 ?? ""}${rsSpan(RS_KEYWORD, inKw ?? "in")}`,
+    },
+    // let x / let mut x / let (a, b) / let Some(x) — até o `=`, `:` ou fim da linha
+    {
+        name: "rs-let",
+        regex: /\b(let)(\s+)([^=:;]+?)(?=\s*(?:=|:|;|$))/g,
+        formatter: (_m: string, kw: string, ws: string, binding?: string) =>
+            `${rsSpan(RS_KEYWORD, kw)}${ws}${rsBindings(binding ?? "")}`,
+    },
+];
+
+/** Regras do Rust que rodam depois das genéricas (o que sobrou sem cor). */
+const rustTailPatterns = [
+    // Macros: println!, panic!, vec![...]
+    { name: "rs-macro", regex: /\b([a-z_][A-Za-z0-9_]*!)(?=\s*[(\[{])/g, class: "text-yellow-500 dark:text-yellow-200" },
+    // Uso de constantes: AMBIENTES.contains(...)
+    { name: "rs-constant", regex: /\b([A-Z][A-Z0-9_]+)\b/g, class: RS_CONSTANT },
+];
+
 function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     let ext = getExtension(fileName)
     if (ext == 'md') return mdPatterns;
@@ -369,6 +426,14 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
         { name: "curly", regex: /[{}]/g, class: "text-yellow-600 dark:text-yellow-400" }
     ];
 
+    if (ext == 'rs') {
+        // Declarações antes das palavras-chave genéricas (que separariam o `let` do nome)
+        // e antes da regra de atributo HTML (`nome=`), que coloria só o `let x =`.
+        const keywordIndex = pattern.findIndex(item => item.name === "keyword");
+        pattern.splice(keywordIndex, 0, ...rustDeclarationPatterns);
+        pattern = pattern.filter(item => item.name !== "attr");
+        pattern.push(...rustTailPatterns);
+    }
     if (ext == 'rb') {
         pattern.push({ 
             name: "ruby-special", 
@@ -479,7 +544,7 @@ export function highlightCode(line: string, fileName: string): string {
                 }
 
                 const res = 'formatter' in pattern && pattern.formatter
-                ? pattern.formatter(match, args[0], args[1]) 
+                ? pattern.formatter(match, ...args.slice(0, -2)) 
                 : `<span class="${'class' in pattern ? pattern.class : ''}">${match}</span>`;
 
                 newParts.push({ text: res, highlighted: true });
