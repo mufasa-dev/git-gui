@@ -114,6 +114,13 @@ function parseDiff(diff: string): DiffLine[] {
 export default function DiffViewer(props: Props) {
   const diffLines = createMemo(() => parseDiff(props.diff.diff));
   const [showMergeResolver, setShowMergeResolver] = createSignal(false);
+  // Arquivo que estava selecionado quando o resolvedor abriu: carregar, salvar e
+  // preparar usam sempre ele, mesmo que a seleção mude com o modal aberto.
+  const [resolverFile, setResolverFile] = createSignal("");
+  const openMergeResolver = () => {
+    setResolverFile(props.file);
+    setShowMergeResolver(true);
+  };
   const [showEolDiff, setShowEolDiff] = createSignal(false);
   const [hunkBusy, setHunkBusy] = createSignal(false);
   const [eolBusy, setEolBusy] = createSignal(false);
@@ -247,18 +254,19 @@ export default function DiffViewer(props: Props) {
   };
 
   const saveFileOnSave = async (resolvedContent: string) => {
+    const file = resolverFile() || props.file;
     try {
       // Grava pelo caminho do repositório e confere o que foi gravado no disco.
-      await saveWorktreeFile(props.path, props.file, resolvedContent);
-      const written = await readWorktreeFile(props.path, props.file);
+      await saveWorktreeFile(props.path, file, resolvedContent);
+      const written = await readWorktreeFile(props.path, file);
       if (written !== resolvedContent) {
         throw new Error("O arquivo gravado não confere com o resultado do merge. Tente salvar novamente.");
       }
-      notify.success("Sucesso", t('merge').conflicts_resolved);
       setShowMergeResolver(false);
-      if (props.diff.newFile) {
-        props.onSaveSuccess?.(props.diff.newFile);
-      }
+      // Caminho relativo ao repositório (o mesmo usado para gravar). Quem marca
+      // o arquivo como resolvido (git add) e avisa o usuário é o onSaveSuccess.
+      if (props.onSaveSuccess) props.onSaveSuccess(file);
+      else notify.success(t('common').success, t('merge').conflicts_resolved);
     } catch (err) {
       notify.error(t('error').saving, String(err));
     }
@@ -409,7 +417,7 @@ export default function DiffViewer(props: Props) {
           <div class="flex items-center gap-6 mb-8">
             <button
               disabled={!canResolveConflict()}
-              onClick={() => setShowMergeResolver(true)}
+              onClick={openMergeResolver}
               class="flex items-center gap-3 px-4 py-2 rounded-lg text-lg font-semibold bg-blue-500 hover:bg-blue-400 disabled:opacity-40 text-white transition-colors duration-200 shadow-md"
             >
               {t('merge').resolve_conflict}
@@ -429,7 +437,7 @@ export default function DiffViewer(props: Props) {
         <MergeResolver
           repoPath={props.path}
           diffContent={props.diff.diff}
-          fileName={props.file}
+          fileName={resolverFile() || props.file}
           onClose={() => setShowMergeResolver(false)}
           onSave={(resolvedContent) => saveFileOnSave(resolvedContent)}
         />

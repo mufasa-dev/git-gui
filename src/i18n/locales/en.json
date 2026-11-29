@@ -573,6 +573,11 @@
     "select_repository": "Select repository"
   },
   "merge": {
+    "stage_failed": "The file was saved, but git did not mark it as resolved",
+    "still_conflicted": "git still considers the file conflicted. Check that it isn't open and being saved by another editor.",
+    "select_all_side": "Select all lines on this side",
+    "deselect_all_side": "Deselect all lines on this side",
+    "shift_click_hint": "Shift+click a line to select a range",
     "conflict": "Conflict",
     "undo": "Undo",
     "use_current": "Use current",

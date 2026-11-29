@@ -573,6 +573,11 @@
     "select_repository": "リポジトリを選択"
   },
   "merge": {
+    "stage_failed": "ファイルは保存されましたが、git で解決済みになりませんでした",
+    "still_conflicted": "git はまだこのファイルをコンフリクトとして扱っています。他のエディターで開いて保存していないか確認してください。",
+    "select_all_side": "この側のすべての行を選択",
+    "deselect_all_side": "この側のすべての行の選択を解除",
+    "shift_click_hint": "Shift+クリックで範囲を選択",
     "conflict": "競合",
     "undo": "元に戻す",
     "use_current": "現在を使用",

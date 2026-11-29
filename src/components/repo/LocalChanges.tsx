@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { Repo } from "../../models/Repo.model";
-import { AmendInfo, applyPatchToIndex, commit, createGitattributes, discard_changes, discardPatch, getAmendDiff, getAmendInfo, getDiff, getMergeMessage, ignoreFile, LineEndingChanges, listAmendChanges, listLineEndingChanges, normalizeLineEndings, removeFromAmend, stageFiles, unstageFiles } from "../../services/gitService";
+import { AmendInfo, applyPatchToIndex, commit, createGitattributes, discard_changes, discardPatch, getAmendDiff, getLocalChanges, getAmendInfo, getDiff, getMergeMessage, ignoreFile, LineEndingChanges, listAmendChanges, listLineEndingChanges, normalizeLineEndings, removeFromAmend, stageFiles, unstageFiles } from "../../services/gitService";
 import ConfirmModal from "../ui/ConfirmModal";
 import { analyzeCommitBody, analyzeCommitTitle, nonImperativeWord } from "../../utils/commitHighlight";
 import CommitBodyInput from "../ui/CommitBodyInput";
@@ -520,6 +520,31 @@ export function LocalChanges(props: { repo: Repo; }) {
     setFileSelected("");
     await loadChanges();
   }
+
+  const markConflictResolved = async (filePath: string) => {
+    try {
+      await stageFiles(props.repo.path, [filePath]);
+    } catch (error) {
+      notify.error(t('merge').stage_failed, `${filePath}: ${String(error)}`);
+      await loadChanges();
+      return;
+    }
+    setSelected([]);
+    clearDiff();
+    setFileSelected("");
+    await loadChanges();
+
+    const normalized = filePath.replace(/\\/g, "/");
+    const current = await getLocalChanges(props.repo.path).catch(() => [] as LocalChange[]);
+    const stillConflicted = current.some(
+      change => change.status === "conflicted" && change.path.replace(/\\/g, "/") === normalized,
+    );
+    if (stillConflicted) {
+      notify.error(t('merge').stage_failed, `${filePath}: ${t('merge').still_conflicted}`);
+    } else {
+      notify.success(t('common').success, t('merge').conflicts_resolved);
+    }
+  };
 
   const refreshEolChanges = async () => {
     const requestId = ++eolRequestId;
@@ -1099,8 +1124,7 @@ export function LocalChanges(props: { repo: Repo; }) {
               onMergeStatusChange={(open) => setIsMerging(open)}
               onSaveSuccess={(filePath: string) => {
                 setIsMerging(false);
-                prepare([filePath]);
-                loadChanges();
+                void markConflictResolved(filePath);
               }} />
           </LocalChangeEditor>
         </div>

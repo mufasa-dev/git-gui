@@ -287,18 +287,16 @@ pub fn list_local_changes_blocking(path: String) -> Result<Vec<serde_json::Value
         let worktree_status = code.chars().nth(1).unwrap_or(' ');
         let conflicted = status_has_conflict(code.as_bytes());
 
-        if index_status != ' ' && index_status != '?' {
-            let status = if conflicted {
-                "conflicted"
-            } else {
-                match index_status {
-                    'M' => "modified",
-                    'A' => "added",
-                    'D' => "deleted",
-                    'R' => "renamed",
-                    'C' => "copied",
-                    _ => "staged",
-                }
+        // Arquivo em conflito (UU, AA, DD, AU, UA, DU, UD) não está "preparado":
+        // aparece só em Alterações até ser resolvido e adicionado (git add).
+        if index_status != ' ' && index_status != '?' && !conflicted {
+            let status = match index_status {
+                'M' => "modified",
+                'A' => "added",
+                'D' => "deleted",
+                'R' => "renamed",
+                'C' => "copied",
+                _ => "staged",
             };
             add_change(file_path.clone(), status, true);
         }
@@ -519,9 +517,28 @@ pub async fn stage_files(path: String, files: Vec<String>) -> Result<(), String>
         .map_err(|error| error.to_string())?
 }
 
+/// Converte um caminho absoluto dentro do repositório em relativo. O `git add`
+/// com caminho absoluto falha no Windows quando a grafia (letra do drive,
+/// barras) não bate exatamente com a do git, e o erro passava despercebido.
+fn repo_relative_path(repo_path: &str, file: &str) -> String {
+    let normalize = |value: &str| value.replace('\\', "/").trim_end_matches('/').to_string();
+    let repo = normalize(repo_path);
+    let candidate = normalize(file);
+    if !repo.is_empty()
+        && candidate.len() > repo.len()
+        && candidate[..repo.len()].eq_ignore_ascii_case(&repo)
+        && candidate.as_bytes()[repo.len()] == b'/'
+    {
+        return candidate[repo.len() + 1..].to_string();
+    }
+    file.to_string()
+}
+
 pub fn stage_files_blocking(path: String, files: Vec<String>) -> Result<(), String> {
+    let files: Vec<String> = files.iter().map(|file| repo_relative_path(&path, file)).collect();
     let mut cmd = git_command(&path);
-    cmd.arg("add").args(&files);
+    // `--` evita que um nome de arquivo seja lido como opção.
+    cmd.arg("add").arg("--").args(&files);
 
     let output = cmd.output().map_err(|e| e.to_string())?;
 
@@ -749,7 +766,9 @@ pub fn get_diff_blocking(
                 && content.contains(">>>>>>>")
         })
         .unwrap_or(false);
-    let has_conflict = conflict_status || marker_conflict;
+    // Em "Preparadas" o que importa é o index (git diff --cached), nunca o arquivo
+    // do disco: antes um arquivo ainda em conflito aparecia ali com os marcadores.
+    let has_conflict = !staged && (conflict_status || marker_conflict);
 
     if is_untracked {
         if !metadata_previewable {

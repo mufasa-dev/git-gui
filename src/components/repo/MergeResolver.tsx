@@ -446,6 +446,26 @@ function ConflictCard(props: {
     setSelected(next);
   };
 
+  /** Quantas linhas de um lado estão marcadas. */
+  const selectedCount = (side: Side) => {
+    let count = 0;
+    for (const k of selected()) if (k.startsWith(`${side}:`)) count++;
+    return count;
+  };
+
+  /** Marca todas as linhas do lado ou, se já estiverem todas marcadas, desmarca todas. */
+  const toggleSide = (side: Side, lines: string[]) => {
+    props.onFocus();
+    const next = new Set(selected());
+    const allSelected = lines.length > 0 && selectedCount(side) === lines.length;
+    lines.forEach((_, index) => {
+      if (allSelected) next.delete(key(side, index));
+      else next.add(key(side, index));
+    });
+    lastClicked = null;
+    setSelected(next);
+  };
+
   const applySelection = () => {
     const chosen = [
       ...props.conflict.current.filter((_, index) => isSelected("current", index)),
@@ -526,7 +546,28 @@ function ConflictCard(props: {
                 <div class="flex min-w-0 flex-col">
                   <div class={`flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-1.5 dark:border-gray-700 ${column.head}`}>
                     <div class="flex min-w-0 items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
-                      <span class={`h-2 w-2 shrink-0 rounded-full ${column.dot}`} />
+                      <Show when={column.lines.length > 0} fallback={<span class={`h-2 w-2 shrink-0 rounded-full ${column.dot}`} />}>
+                        {(() => {
+                          const count = () => selectedCount(column.side);
+                          const all = () => count() === column.lines.length;
+                          const some = () => count() > 0 && !all();
+                          return (
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={all() ? "true" : some() ? "mixed" : "false"}
+                              class="flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 border-current text-[9px] text-white transition-colors hover:scale-110"
+                              classList={{ [column.check]: all() || some() }}
+                              title={`${all() ? m().deselect_all_side : m().select_all_side} · ${m().shift_click_hint}`}
+                              aria-label={all() ? m().deselect_all_side : m().select_all_side}
+                              onClick={(event) => { event.stopPropagation(); toggleSide(column.side, column.lines); }}
+                            >
+                              <Show when={all()}><i class="fa-solid fa-check" /></Show>
+                              <Show when={some()}><i class="fa-solid fa-minus" /></Show>
+                            </button>
+                          );
+                        })()}
+                      </Show>
                       <span>{column.title}</span>
                       <Show when={column.branch}>
                         <span class="truncate font-mono text-[10px] font-medium normal-case opacity-80" title={column.branch}>{column.branch}</span>

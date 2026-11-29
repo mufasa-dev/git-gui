@@ -121,6 +121,7 @@ export default function PRConflictResolver(props: PRConflictResolverProps) {
     if (current && file) {
       try {
         await stageFiles(current.workspace_path, [file]);
+        notify.success(t("common").success, t("merge").conflicts_resolved);
       } catch (stageError) {
         setError(String(stageError));
         return;
