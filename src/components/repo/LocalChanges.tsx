@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
 import { Repo } from "../../models/Repo.model";
 import { AmendInfo, applyPatchToIndex, commit, createGitattributes, discard_changes, discardPatch, getAmendDiff, getLocalChanges, getAmendInfo, getDiff, getMergeMessage, ignoreFile, LineEndingChanges, listAmendChanges, listLineEndingChanges, normalizeLineEndings, removeFromAmend, stageFiles, unstageFiles } from "../../services/gitService";
 import ConfirmModal from "../ui/ConfirmModal";
@@ -58,6 +58,13 @@ export function LocalChanges(props: { repo: Repo; }) {
   const { showLoading, hideLoading } = useLoading();
   const [isMerging, setIsMerging] = createSignal(false);
   const [isVisualizingStaged, setIsVisualizingStaged] = createSignal(false);
+  // Diff grande vem em páginas: começa com DIFF_FIRST_PAGE linhas e cada
+  // "Mostrar mais" soma DIFF_NEXT_PAGE. Volta ao início ao trocar de arquivo.
+  const DIFF_FIRST_PAGE = 2000;
+  const DIFF_NEXT_PAGE = 5000;
+  const [diffMaxLines, setDiffMaxLines] = createSignal(DIFF_FIRST_PAGE);
+  const [loadingMoreDiff, setLoadingMoreDiff] = createSignal(false);
+  createEffect(on(() => [fileSelected(), isVisualizingStaged()], () => setDiffMaxLines(DIFF_FIRST_PAGE), { defer: true }));
   const [menuItems, setMenuItems] = createSignal<ContextMenuItem[]>([]);
   const [discardConfirm, setDiscardConfirm] = createSignal<{ title: string; message: string; action: () => Promise<void> } | null>(null);
   let editorController: LocalChangeEditorController | undefined;
@@ -128,9 +135,10 @@ export function LocalChanges(props: { repo: Repo; }) {
         const currentDiffRequestId = ++diffRequestId;
         const newDiff = fileExists.isPreviewable === false
           ? summaryDiff(fileExists)
-          : await getDiff(props.repo.path, selectedPath, viewingStaged, fileExists.status);
+          : await getDiff(props.repo.path, selectedPath, viewingStaged, fileExists.status, untrack(diffMaxLines));
         if (currentDiffRequestId === diffRequestId && fileSelected() === selectedPath && isVisualizingStaged() === viewingStaged
-          && (newDiff.diff !== diff().diff || newDiff.reason !== diff().reason || newDiff.truncated !== diff().truncated)) {
+          && (newDiff.diff !== diff().diff || newDiff.reason !== diff().reason || newDiff.truncated !== diff().truncated
+            || newDiff.hasMore !== diff().hasMore || newDiff.totalLines !== diff().totalLines)) {
           setDiff(newDiff);
         }
       } else {
@@ -480,6 +488,18 @@ export function LocalChanges(props: { repo: Repo; }) {
   document.addEventListener("click", hideContextMenu);
   onCleanup(() => document.removeEventListener("click", hideContextMenu));
 
+  /** "Mostrar mais": pede as próximas linhas do diff grande. */
+  const loadMoreDiff = async () => {
+    if (loadingMoreDiff() || !diff().hasMore) return;
+    setLoadingMoreDiff(true);
+    setDiffMaxLines((diff().shownLines ?? diffMaxLines()) + DIFF_NEXT_PAGE);
+    try {
+      await loadDiff(isVisualizingStaged());
+    } finally {
+      setLoadingMoreDiff(false);
+    }
+  };
+
   const loadDiff = async (staged: boolean) => {
     const requestId = ++diffRequestId;
     const selectedPath = fileSelected();
@@ -501,8 +521,8 @@ export function LocalChanges(props: { repo: Repo; }) {
 
     try {
       const result = amendView
-        ? await getAmendDiff(props.repo.path, selectedPath)
-        : await getDiff(props.repo.path, selectedPath, staged, change.status);
+        ? await getAmendDiff(props.repo.path, selectedPath, diffMaxLines())
+        : await getDiff(props.repo.path, selectedPath, staged, change.status, diffMaxLines());
       if (requestId === diffRequestId && fileSelected() === selectedPath && isVisualizingStaged() === staged) {
         setDiff(result);
       }
@@ -1121,6 +1141,8 @@ export function LocalChanges(props: { repo: Repo; }) {
               hunkAction={hunkActionFor()}
               onHunkAction={applyHunk}
               onNormalizeEol={() => normalizeEol([fileSelected()])}
+              onLoadMore={() => void loadMoreDiff()}
+              loadingMore={loadingMoreDiff()}
               onMergeStatusChange={(open) => setIsMerging(open)}
               onSaveSuccess={(filePath: string) => {
                 setIsMerging(false);

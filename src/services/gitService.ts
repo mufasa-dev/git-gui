@@ -148,7 +148,8 @@ export async function getDiff(
   repoPath: string,
   file: string,
   staged: boolean = false,
-  status?: string
+  status?: string,
+  maxLines?: number
 ): Promise<Diff> {
   let relativeFile =file;
   if (file.startsWith(repoPath)) {
@@ -158,8 +159,8 @@ export async function getDiff(
     repoPath,
     file: relativeFile,
     staged,
-    // Status já conhecido pelo front: evita 2 processos git extras no backend.
     status: status ?? null,
+    maxLines: maxLines ?? null,
   });
 }
 
@@ -578,8 +579,8 @@ export async function listAmendChanges(repoPath: string): Promise<LocalChange[]>
   return await invoke<LocalChange[]>("list_amend_changes", { repoPath });
 }
 
-export async function getAmendDiff(repoPath: string, file: string): Promise<Diff> {
-  return await invoke<Diff>("get_amend_diff", { repoPath, file });
+export async function getAmendDiff(repoPath: string, file: string, maxLines?: number): Promise<Diff> {
+  return await invoke<Diff>("get_amend_diff", { repoPath, file, maxLines: maxLines ?? null });
 }
 
 export async function removeFromAmend(repoPath: string, files: string[]): Promise<void> {

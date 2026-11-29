@@ -10,6 +10,105 @@ use std::path::{Component, Path, PathBuf};
 const PREVIEW_MAX_BYTES: usize = 2 * 1024 * 1024;
 const PREVIEW_MAX_LINES: usize = 1000;
 
+/// Linhas de diff na primeira carga; o front pede mais em páginas ("Mostrar mais").
+const DIFF_DEFAULT_LINES: usize = 2000;
+/// Teto de linhas por requisição, mesmo que o front peça mais.
+const DIFF_MAX_LINES_CAP: usize = 200_000;
+/// Teto de bytes do conteúdo devolvido (linhas gigantes, ex.: arquivo minificado).
+const DIFF_MAX_CONTENT_BYTES: usize = 24 * 1024 * 1024;
+/// Até quantos bytes o resto do diff é lido só para contar as linhas totais.
+const DIFF_MAX_COUNT_BYTES: usize = 128 * 1024 * 1024;
+
+/// Diff lido em páginas: `content` tem as primeiras `shown_lines` linhas.
+struct PagedText {
+    content: String,
+    shown_lines: usize,
+    /// Total de linhas; com `total_exact = false` é um mínimo (parou de contar).
+    total_lines: usize,
+    total_exact: bool,
+    has_more: bool,
+}
+
+fn diff_line_limit(max_lines: Option<usize>) -> usize {
+    max_lines.unwrap_or(DIFF_DEFAULT_LINES).clamp(1, DIFF_MAX_LINES_CAP)
+}
+
+/// Lê `reader` linha a linha guardando até `max_lines` (com `prefix` em cada uma)
+/// e só conta o restante. Devolve também se parou antes do fim (para matar o git).
+fn read_paged_lines<R: std::io::BufRead>(mut reader: R, max_lines: usize, prefix: &str) -> (PagedText, bool) {
+    let mut content: Vec<u8> = Vec::new();
+    let mut shown_lines = 0usize;
+    let mut total_lines = 0usize;
+    let mut counted_bytes = 0usize;
+    let mut stopped_early = false;
+    let mut content_full = false;
+    let mut line: Vec<u8> = Vec::new();
+
+    loop {
+        line.clear();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => {
+                total_lines += 1;
+                counted_bytes += read;
+                if !content_full && shown_lines < max_lines && content.len() + read <= DIFF_MAX_CONTENT_BYTES {
+                    content.extend_from_slice(prefix.as_bytes());
+                    content.extend_from_slice(&line);
+                    shown_lines += 1;
+                } else {
+                    content_full = true;
+                }
+                if counted_bytes > DIFF_MAX_COUNT_BYTES {
+                    stopped_early = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    let paged = PagedText {
+        content: String::from_utf8_lossy(&content).into_owned(),
+        shown_lines,
+        total_lines,
+        total_exact: !stopped_early,
+        has_more: shown_lines < total_lines || stopped_early,
+    };
+    (paged, stopped_early)
+}
+
+/// Executa um `git diff` e devolve a página pedida, sem carregar o diff inteiro na memória.
+fn paged_git_diff(repo_path: &str, args: &[&str], max_lines: usize) -> Result<PagedText, String> {
+    let mut child = git_command(repo_path)
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Não foi possível ler a saída do Git".to_string())?;
+    let (paged, stopped_early) = read_paged_lines(std::io::BufReader::new(stdout), max_lines, "");
+    if stopped_early {
+        let _ = child.kill();
+    }
+
+    let status = child.wait().map_err(|error| error.to_string())?;
+    if !status.success() && !stopped_early {
+        let mut stderr = String::new();
+        if let Some(mut stream) = child.stderr.take() {
+            let _ = stream.read_to_string(&mut stderr);
+        }
+        return Err(if stderr.is_empty() { "Falha ao executar Git".to_string() } else { stderr });
+    }
+    Ok(paged)
+}
+
+fn is_binary_diff(content: &str) -> bool {
+    content.contains("Binary files") || content.contains("GIT binary patch")
+}
+
 struct TextPreview {
     content: String,
     line_count: usize,
@@ -702,8 +801,9 @@ pub async fn get_diff(
     file: String,
     staged: bool,
     status: Option<String>,
+    max_lines: Option<usize>,
 ) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || get_diff_blocking(repo_path, file, staged, status))
+    tauri::async_runtime::spawn_blocking(move || get_diff_paged_blocking(repo_path, file, staged, status, max_lines))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -718,6 +818,17 @@ pub fn get_diff_blocking(
     staged: bool,
     status: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    get_diff_paged_blocking(repo_path, file, staged, status, None)
+}
+
+pub fn get_diff_paged_blocking(
+    repo_path: String,
+    file: String,
+    staged: bool,
+    status: Option<String>,
+    max_lines: Option<usize>,
+) -> Result<serde_json::Value, String> {
+    let max_lines = diff_line_limit(max_lines);
     let file_path = Path::new(&repo_path).join(&file);
     let (size, metadata_binary, metadata_previewable) = file_metadata(&file_path);
     let metadata_previewable = metadata_previewable || !file_path.exists();
@@ -771,7 +882,7 @@ pub fn get_diff_blocking(
     let has_conflict = !staged && (conflict_status || marker_conflict);
 
     if is_untracked {
-        if !metadata_previewable {
+        if metadata_binary || !file_path.is_file() {
             return Ok(json!({
                 "diff": "",
                 "oldFile": null,
@@ -786,16 +897,14 @@ pub fn get_diff_blocking(
             }));
         }
 
-        let preview = text_preview(sample.as_deref().unwrap_or_default());
-        let content = preview
-            .content
-            .split_inclusive('\n')
-            .map(|line| format!("+{}", line))
-            .collect::<String>();
+        // Arquivo novo: o "diff" é o próprio arquivo, lido em páginas como o git diff.
+        let reader = File::open(&file_path).map(std::io::BufReader::new).map_err(|e| e.to_string())?;
+        let (paged, _) = read_paged_lines(reader, max_lines, "+");
+        let header_lines = 4;
         let diff = format!(
             "diff --git a/{f} b/{f}\nnew file mode 100644\n--- /dev/null\n+++ b/{f}\n{c}",
             f = file,
-            c = content
+            c = paged.content
         );
 
         return Ok(json!({
@@ -803,12 +912,17 @@ pub fn get_diff_blocking(
             "oldFile": null,
             "newFile": file_path.to_string_lossy().to_string(),
             "size": size,
-            "lineCount": preview.line_count,
+            "lineCount": paged.shown_lines,
             "isBinary": false,
             "isPreviewable": true,
-            "truncated": preview.truncated,
+            "truncated": false,
+            "hasMore": paged.has_more,
+            "shownLines": paged.shown_lines + header_lines,
+            "totalLines": paged.total_lines + header_lines,
+            "totalExact": paged.total_exact,
+            "maxLines": max_lines,
             "hasConflict": false,
-            "reason": if preview.truncated { Some("truncated") } else { None::<&str> }
+            "reason": null
         }));
     }
 
@@ -858,18 +972,20 @@ pub fn get_diff_blocking(
         }));
     }
 
-    if !metadata_previewable {
+    // Arquivo grande não bloqueia mais o diff: só binário. O tamanho do que é
+    // mostrado é controlado pelas linhas do diff (paginado), não pelo arquivo.
+    if metadata_binary {
         return Ok(json!({
             "diff": "",
             "oldFile": null,
             "newFile": file_path.to_string_lossy().to_string(),
             "size": size,
             "lineCount": null,
-            "isBinary": metadata_binary,
+            "isBinary": true,
             "isPreviewable": false,
             "truncated": false,
             "hasConflict": false,
-            "reason": if metadata_binary { "binary" } else { "unsupported_or_large" }
+            "reason": "binary"
         }));
     }
 
@@ -878,30 +994,34 @@ pub fn get_diff_blocking(
     } else {
         vec!["diff", "--", file.as_str()]
     };
-    let (diff_bytes, output_truncated) = bounded_git_output(&repo_path, &diff_args)?;
-    let diff_str = String::from_utf8_lossy(&diff_bytes).to_string();
-    let diff_binary = diff_str.contains("Binary files") || diff_str.contains("GIT binary patch");
-    let preview = text_preview(&diff_bytes);
-    let truncated = output_truncated || preview.truncated;
-    let eol = if !diff_binary && !diff_str.trim().is_empty() {
+    let paged = paged_git_diff(&repo_path, &diff_args, max_lines)?;
+    let diff_binary = is_binary_diff(&paged.content);
+    // Uma única linha gigante (arquivo minificado) que não coube: aí não há o que mostrar.
+    let nothing_fits = paged.shown_lines == 0 && paged.total_lines > 0;
+    let eol = if !diff_binary && !paged.has_more && !paged.content.trim().is_empty() {
         line_ending_only_info(&repo_path, &file, staged)
     } else {
         None
     };
 
     Ok(json!({
-        "diff": if diff_binary || truncated { "" } else { diff_str.as_str() },
+        "diff": if diff_binary || nothing_fits { "" } else { paged.content.as_str() },
         "oldFile": null,
         "newFile": file_path.to_string_lossy().to_string(),
         "size": size,
-        "lineCount": preview.line_count,
+        "lineCount": paged.shown_lines,
         "isBinary": diff_binary,
-        "isPreviewable": !diff_binary && !truncated,
-        "truncated": truncated,
+        "isPreviewable": !diff_binary && !nothing_fits,
+        "truncated": nothing_fits,
+        "hasMore": paged.has_more && !diff_binary,
+        "shownLines": paged.shown_lines,
+        "totalLines": paged.total_lines,
+        "totalExact": paged.total_exact,
+        "maxLines": max_lines,
         "hasConflict": false,
         "lineEndingOnly": eol.is_some(),
         "eol": eol,
-        "reason": if diff_binary { Some("binary") } else if truncated { Some("diff_too_large") } else { None::<&str> }
+        "reason": if diff_binary { Some("binary") } else if nothing_fits { Some("diff_too_large") } else { None::<&str> }
     }))
 }
 
@@ -1200,37 +1320,46 @@ pub fn list_amend_changes_blocking(repo_path: String) -> Result<Vec<serde_json::
 }
 
 #[tauri::command]
-pub async fn get_amend_diff(repo_path: String, file: String) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || get_amend_diff_blocking(repo_path, file))
+pub async fn get_amend_diff(repo_path: String, file: String, max_lines: Option<usize>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || get_amend_diff_paged_blocking(repo_path, file, max_lines))
         .await
         .map_err(|error| error.to_string())?
 }
 
 pub fn get_amend_diff_blocking(repo_path: String, file: String) -> Result<serde_json::Value, String> {
+    get_amend_diff_paged_blocking(repo_path, file, None)
+}
+
+pub fn get_amend_diff_paged_blocking(repo_path: String, file: String, max_lines: Option<usize>) -> Result<serde_json::Value, String> {
+    let max_lines = diff_line_limit(max_lines);
     let base = amend_base(&repo_path);
     let file_path = Path::new(&repo_path).join(&file);
     let size = fs::metadata(&file_path).map(|metadata| metadata.len()).ok();
 
-    let (diff_bytes, output_truncated) = bounded_git_output(
+    let paged = paged_git_diff(
         &repo_path,
         &["diff", "--cached", "--no-renames", base, "--", file.as_str()],
+        max_lines,
     )?;
-    let diff_str = String::from_utf8_lossy(&diff_bytes).to_string();
-    let diff_binary = diff_str.contains("Binary files") || diff_str.contains("GIT binary patch");
-    let preview = text_preview(&diff_bytes);
-    let truncated = output_truncated || preview.truncated;
+    let diff_binary = is_binary_diff(&paged.content);
+    let nothing_fits = paged.shown_lines == 0 && paged.total_lines > 0;
 
     Ok(json!({
-        "diff": if diff_binary || truncated { "" } else { diff_str.as_str() },
+        "diff": if diff_binary || nothing_fits { "" } else { paged.content.as_str() },
         "oldFile": null,
         "newFile": file_path.to_string_lossy().to_string(),
         "size": size,
-        "lineCount": preview.line_count,
+        "lineCount": paged.shown_lines,
         "isBinary": diff_binary,
-        "isPreviewable": !diff_binary && !truncated,
-        "truncated": truncated,
+        "isPreviewable": !diff_binary && !nothing_fits,
+        "truncated": nothing_fits,
+        "hasMore": paged.has_more && !diff_binary,
+        "shownLines": paged.shown_lines,
+        "totalLines": paged.total_lines,
+        "totalExact": paged.total_exact,
+        "maxLines": max_lines,
         "hasConflict": false,
-        "reason": if diff_binary { Some("binary") } else if truncated { Some("diff_too_large") } else { None::<&str> }
+        "reason": if diff_binary { Some("binary") } else if nothing_fits { Some("diff_too_large") } else { None::<&str> }
     }))
 }
 

@@ -572,6 +572,11 @@
     "vs_code": "Open in VS Code",
     "select_repository": "Select repository"
   },
+  "diff": {
+    "partial": "Large diff: showing {{shown}} of {{total}} lines.",
+    "load_more": "Show 5,000 more lines",
+    "hunk_incomplete": "This hunk isn't fully loaded yet. Click \"Show more\" to stage it."
+  },
   "merge": {
     "stage_failed": "The file was saved, but git did not mark it as resolved",
     "still_conflicted": "git still considers the file conflicted. Check that it isn't open and being saved by another editor.",

@@ -27,6 +27,9 @@ type Props = {
   hunkAction?: "stage" | "unstage";
   onHunkAction?: (patch: string, reverse: boolean) => Promise<void>;
   onNormalizeEol?: () => Promise<void>;
+  /** Diff paginado: carrega as próximas linhas. */
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
 };
 
 type DiffLine = {
@@ -128,6 +131,11 @@ export default function DiffViewer(props: Props) {
   const eolOnly = () => Boolean(props.diff.lineEndingOnly) && !showEolDiff();
   const canUseHunks = () => Boolean(props.hunkAction && props.onHunkAction)
     && patchParts().header.some(line => line.startsWith("--- "));
+  // Com o diff cortado, o último trecho pode estar incompleto: preparar/remover
+  // só parte dele aplicaria uma mudança pela metade. Fica bloqueado até carregar o resto.
+  const isIncompleteHunk = (index?: number) =>
+    Boolean(props.diff.hasMore) && index !== undefined && index === patchParts().hunks.length - 1;
+  const formatCount = (value: number) => value.toLocaleString(locale());
 
   createEffect(on(() => props.file, () => setShowEolDiff(false), { defer: true }));
 
@@ -155,7 +163,7 @@ export default function DiffViewer(props: Props) {
   };
 
   const eolLabel = (value?: string) => (value || "?").toUpperCase();
-  const { t } = useApp();
+  const { t, locale } = useApp();
 
   const isBinary = createMemo(() => {
     const d = props.diff.diff || "";
@@ -385,7 +393,8 @@ export default function DiffViewer(props: Props) {
                             "border-green-500/50 text-green-700 hover:bg-green-500/15 dark:text-green-300": props.hunkAction === "stage",
                             "border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300": props.hunkAction === "unstage",
                           }}
-                          disabled={hunkBusy()}
+                          disabled={hunkBusy() || isIncompleteHunk(line.hunkIndex)}
+                          title={isIncompleteHunk(line.hunkIndex) ? t('diff').hunk_incomplete : undefined}
                           onClick={(e) => {
                             e.stopPropagation();
                             void runHunkAction(line.hunkIndex);
@@ -401,6 +410,29 @@ export default function DiffViewer(props: Props) {
               </For>
             </div>
           </div>
+
+          <Show when={props.diff.hasMore}>
+            <div class="sticky left-0 mt-1 flex flex-col items-center gap-2 rounded-md border-t bg-yellow-100 p-4 text-center text-xs text-yellow-700 dark:border-gray-800 dark:bg-yellow-900/10 dark:text-yellow-500">
+              <div>
+                <i class="fa-solid fa-triangle-exclamation mr-2"></i>
+                {t('diff').partial
+                  .replace('{{shown}}', formatCount(props.diff.shownLines ?? 0))
+                  .replace('{{total}}', `${formatCount(props.diff.totalLines ?? 0)}${props.diff.totalExact === false ? '+' : ''}`)}
+              </div>
+              <Show when={props.onLoadMore}>
+                <button
+                  type="button"
+                  class="rounded-md bg-blue-600 px-3 py-1.5 text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50"
+                  disabled={props.loadingMore}
+                  onClick={() => props.onLoadMore?.()}
+                >
+                  <Show when={props.loadingMore} fallback={<><i class="fa-solid fa-angles-down mr-2"></i>{t('diff').load_more}</>}>
+                    <i class="fa-solid fa-spinner mr-2 animate-spin"></i>{t('file').loading_page}
+                  </Show>
+                </button>
+              </Show>
+            </div>
+          </Show>
         </div>
       </Show>
 
