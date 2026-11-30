@@ -136,6 +136,12 @@ export default function TreeView(props: TreeViewProps) {
     setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  /** Branches primeiro, pastas depois (cada grupo mantém a ordem original). */
+  const orderedNodes = () => {
+    const nodes = Object.values(props.tree);
+    return [...nodes.filter((node) => !node.children), ...nodes.filter((node) => node.children)];
+  };
+
   const handleClick = (node: TreeNode) => {
     if (node.children) {
       toggle(getNodePath(node));
@@ -146,7 +152,7 @@ export default function TreeView(props: TreeViewProps) {
 
   return (
     <ul class="ml-4 min-w-0 space-y-1">
-      {Object.values(props.tree).map((node) => {
+      {orderedNodes().map((node) => {
         const isLeaf = !node.children;
         const nodePath = getNodePath(node);
         const isActive = node.original === props.activeBranch;

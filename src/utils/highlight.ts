@@ -343,6 +343,18 @@ const rustTailPatterns = [
     { name: "rs-constant", regex: /\b([A-Z][A-Z0-9_]+)\b/g, class: RS_CONSTANT },
 ];
 
+// ---------- Angular (templates .html) ----------
+const STRING_CLASS = "text-amber-600 dark:text-orange-400";
+const NG_PIPE_OPERATOR = "text-pink-600 dark:text-pink-400 font-bold";
+const NG_PIPE_NAME = "text-pink-500 dark:text-pink-300";
+
+/** `| translate`, `| date:'dd/MM/yyyy'`, `|async` — ignora o `||` lógico. */
+const ANGULAR_PIPE_REGEX = /(?<!\|)(\|)(?!\|)(\s*)([A-Za-z_$][\w$]*)(\s*:)?/g;
+
+const angularPipe = (_m: string, bar: string, ws: string, name: string, colon?: string) =>
+    `<span class="${NG_PIPE_OPERATOR}">${bar}</span>${ws}<span class="${NG_PIPE_NAME}">${name}</span>` +
+    (colon ? `<span class="${NG_PIPE_OPERATOR}">${colon}</span>` : "");
+
 function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     let ext = getExtension(fileName)
     if (ext == 'md') return mdPatterns;
@@ -434,8 +446,32 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
         pattern = pattern.filter(item => item.name !== "attr");
         pattern.push(...rustTailPatterns);
     }
+    if (ext == 'html' || ext == 'htm') {
+        // Strings: aspas casadas (a regra genérica mistura " e ' e corta `"x | date:'dd/MM'"`).
+        // Dentro de valores de atributo ([x]="v | async") os pipes também são coloridos.
+        const stringIndex = pattern.findIndex(item => item.name === "string-normal");
+        pattern.splice(stringIndex, 1, {
+            name: "html-string",
+            regex: /("[^"]*"|'[^']*')/g,
+            formatter: (match: string) =>
+                `<span class="${STRING_CLASS}">${match.replace(/'[^']*'/g, (inner, offset) =>
+                    offset === 0 ? inner : `<span class="${STRING_CLASS}">${inner}</span>`)
+                    .replace(ANGULAR_PIPE_REGEX, angularPipe)}</span>`,
+        } as any);
+
+        // Pipes e control flow precisam vir antes das keywords (`async` é pipe, não keyword).
+        const keywordIndex = pattern.findIndex(item => item.name === "keyword");
+        pattern.splice(keywordIndex, 0,
+            { name: "ng-pipe", regex: ANGULAR_PIPE_REGEX, formatter: angularPipe } as any,
+            {
+                name: "ng-control-flow",
+                regex: /(@)(if|else if|else|switch|case|default|for|empty|defer|placeholder|loading|error|let)\b/g,
+                class: "text-fuchsia-500 dark:text-purple-400",
+            },
+        );
+    }
     if (ext == 'rb') {
-        pattern.push({ 
+        pattern.push({
             name: "ruby-special", 
             regex: /(?<!:)(:[a-zA-Z_][a-zA-Z0-9_]*)|(@[a-zA-Z_][a-zA-Z0-9_]*)/g, 
             class: "text-indigo-400 dark:text-indigo-300" 

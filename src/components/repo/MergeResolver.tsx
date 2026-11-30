@@ -30,6 +30,26 @@ type Props = {
 type Mode = "visual" | "raw";
 
 const TYPING_SNAPSHOT_INTERVAL = 1200;
+const WRAP_STORAGE_KEY = "merge-resolver:wrap-lines";
+
+const readWrapPreference = () => {
+  try { return localStorage.getItem(WRAP_STORAGE_KEY) === "1"; } catch { return false; }
+};
+
+/** Maior prefixo de espaços/tabs comum às linhas não vazias (indentação a esconder na comparação). */
+const commonIndent = (lines: string[]) => {
+  let prefix: string | null = null;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const indent = line.match(/^[ \t]*/)![0];
+    if (prefix === null) { prefix = indent; continue; }
+    let size = 0;
+    while (size < prefix.length && size < indent.length && prefix[size] === indent[size]) size++;
+    prefix = prefix.slice(0, size);
+    if (!prefix) break;
+  }
+  return prefix ?? "";
+};
 
 const toolbarButton =
   "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 " +
@@ -57,6 +77,13 @@ export default function MergeResolver(props: Props) {
   const [activeId, setActiveId] = createSignal<number | null>(null);
   const [undoDepth, setUndoDepth] = createSignal(0);
   const [mode, setMode] = createSignal<Mode>("visual");
+  const [wrap, setWrap] = createSignal(readWrapPreference());
+
+  const toggleWrap = () => {
+    const next = !wrap();
+    setWrap(next);
+    try { localStorage.setItem(WRAP_STORAGE_KEY, next ? "1" : "0"); } catch { /* sem storage: só nesta sessão */ }
+  };
 
   let scroller: HTMLDivElement | undefined;
   let original = "";
@@ -242,6 +269,11 @@ export default function MergeResolver(props: Props) {
           <button class={toolbarButton} onClick={resetAll} disabled={loading()}>
             <i class="fa-solid fa-arrows-rotate" /> {m().reset_all}
           </button>
+          <button class={toolbarButton} onClick={toggleWrap} disabled={mode() === "raw"}
+            classList={{ "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white": wrap() }}
+            aria-pressed={wrap()} title={m().wrap_lines}>
+            <i class="fa-solid fa-arrow-turn-down rotate-90" /> {m().wrap_lines}
+          </button>
           <button class={toolbarButton} onClick={() => setMode(mode() === "visual" ? "raw" : "visual")}
             classList={{ "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white": mode() === "raw" }}>
             <i class={mode() === "raw" ? "fa-solid fa-table-columns" : "fa-solid fa-pen"} />
@@ -364,6 +396,7 @@ export default function MergeResolver(props: Props) {
                               <ConflictCard
                                 conflict={conflict()}
                                 active={activeId() === conflict().id}
+                                wrap={wrap()}
                                 highlight={highlight}
                                 onFocus={() => setActiveId(conflict().id)}
                                 onResolve={(lines) => resolve(conflict(), lines)}
@@ -411,6 +444,8 @@ type Side = "current" | "incoming";
 function ConflictCard(props: {
   conflict: ConflictSegment;
   active: boolean;
+  /** Quebra linhas longas; desligado, cada lado rola na horizontal (sincronizado). */
+  wrap: boolean;
   highlight: (line: string) => string;
   onFocus: () => void;
   onResolve: (lines: string[]) => void;
@@ -426,6 +461,23 @@ function ConflictCard(props: {
     () => { setSelected(new Set<string>()); lastClicked = null; },
     { defer: true },
   ));
+
+  // Indentação comum aos dois lados: escondida só na exibição (a resolução usa as linhas originais).
+  const indent = createMemo(() => commonIndent([...props.conflict.current, ...props.conflict.incoming]));
+  const display = (line: string) => props.highlight(line.startsWith(indent()) ? line.slice(indent().length) : line);
+
+  // Rolagem horizontal sincronizada entre "Atual" e "Incoming".
+  const scrollers: Partial<Record<Side, HTMLDivElement>> = {};
+  let syncing = false;
+  const syncScroll = (from: Side) => {
+    if (syncing) return;
+    const source = scrollers[from];
+    const target = scrollers[from === "current" ? "incoming" : "current"];
+    if (!source || !target || target.scrollLeft === source.scrollLeft) return;
+    syncing = true;
+    target.scrollLeft = source.scrollLeft;
+    requestAnimationFrame(() => { syncing = false; });
+  };
 
   const key = (side: Side, index: number) => `${side}:${index}`;
   const isSelected = (side: Side, index: number) => selected().has(key(side, index));
@@ -484,8 +536,9 @@ function ConflictCard(props: {
       head: "bg-green-500/10 text-green-700 dark:text-green-300",
       dot: "bg-green-500",
       button: "bg-green-600 hover:bg-green-500",
-      row: "bg-green-500/[0.06] hover:bg-green-500/15",
-      rowSelected: "!bg-green-500/25 border-green-500",
+      row: "bg-green-500/[0.06] group-hover:bg-green-500/15",
+      rowSelected: "!bg-green-500/25",
+      bar: "!border-green-500",
       check: "bg-green-500 border-green-500",
     },
     {
@@ -497,8 +550,9 @@ function ConflictCard(props: {
       head: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
       dot: "bg-blue-500",
       button: "bg-blue-600 hover:bg-blue-500",
-      row: "bg-blue-500/[0.06] hover:bg-blue-500/15",
-      rowSelected: "!bg-blue-500/25 border-blue-500",
+      row: "bg-blue-500/[0.06] group-hover:bg-blue-500/15",
+      rowSelected: "!bg-blue-500/25",
+      bar: "!border-blue-500",
       check: "bg-blue-500 border-blue-500",
     },
   ];
@@ -582,28 +636,48 @@ function ConflictCard(props: {
                     </button>
                   </div>
 
-                  <div class="code-editor flex-1 py-1 font-mono text-sm">
+                  <div
+                    ref={(el) => { scrollers[column.side] = el; }}
+                    class="code-editor custom-scrollbar flex-1 py-1 font-mono text-sm"
+                    classList={{ "overflow-x-auto": !props.wrap }}
+                    onScroll={() => syncScroll(column.side)}
+                  >
                     <Show when={column.lines.length > 0}
                       fallback={<div class="px-3 py-1.5 font-sans text-[11px] italic text-gray-400">{m().empty_side}</div>}>
-                      <For each={column.lines}>
-                        {(line, index) => (
-                          <div
-                            class={`group flex cursor-pointer select-none items-start gap-2 border-l-[3px] border-transparent pl-2 pr-3 transition-colors ${column.row}`}
-                            classList={{ [column.rowSelected]: isSelected(column.side, index()) }}
-                            onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
-                            onClick={(event) => { event.stopPropagation(); toggleLine(column.side, index(), event); }}
-                          >
-                            <span
-                              class="mt-[5px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-gray-400/60 text-[9px] text-white opacity-60 group-hover:opacity-100"
-                              classList={{ [`${column.check} !opacity-100`]: isSelected(column.side, index()) }}
+                      <div classList={{ "w-max min-w-full": !props.wrap }}>
+                        <For each={column.lines}>
+                          {(line, index) => (
+                            <div
+                              class={`group flex cursor-pointer select-none items-start gap-2 pr-3 transition-colors ${column.row}`}
+                              classList={{ [column.rowSelected]: isSelected(column.side, index()) }}
+                              onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
+                              onClick={(event) => { event.stopPropagation(); toggleLine(column.side, index(), event); }}
                             >
-                              <Show when={isSelected(column.side, index())}><i class="fa-solid fa-check" /></Show>
-                            </span>
-                            <span class="code-editor-highlight min-w-0 flex-1 whitespace-pre-wrap break-words leading-6 text-gray-800 dark:text-gray-100"
-                              innerHTML={props.highlight(line)} />
-                          </div>
-                        )}
-                      </For>
+                              {/* checkbox fixo à esquerda mesmo rolando na horizontal */}
+                              <span
+                                class="sticky left-0 z-[1] flex shrink-0 self-stretch border-l-[3px] border-transparent bg-white pl-2 pr-1 dark:bg-gray-800"
+                                classList={{ [column.bar]: isSelected(column.side, index()) }}
+                              >
+                                <span class={`pointer-events-none absolute inset-0 transition-colors ${column.row}`}
+                                  classList={{ [column.rowSelected]: isSelected(column.side, index()) }} />
+                                <span
+                                  class="relative mt-[5px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-gray-400/60 text-[9px] text-white opacity-60 group-hover:opacity-100"
+                                  classList={{ [`${column.check} !opacity-100`]: isSelected(column.side, index()) }}
+                                >
+                                  <Show when={isSelected(column.side, index())}><i class="fa-solid fa-check" /></Show>
+                                </span>
+                              </span>
+                              <span
+                                class="code-editor-highlight min-w-0 flex-1 leading-6 text-gray-800 dark:text-gray-100"
+                                classList={{
+                                  "whitespace-pre": !props.wrap,
+                                  "whitespace-pre-wrap [overflow-wrap:anywhere]": props.wrap,
+                                }}
+                                innerHTML={display(line)} />
+                            </div>
+                          )}
+                        </For>
+                      </div>
                     </Show>
                   </div>
                 </div>
