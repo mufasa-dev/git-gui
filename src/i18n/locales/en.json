@@ -593,6 +593,7 @@
     "lines_selected": "lines selected",
     "click_lines_hint": "Pick a whole side or click lines to build the result",
     "empty_side": "(no lines)",
+    "wrap_lines": "Wrap lines",
     "edit_raw": "Edit text",
     "visual_mode": "Visual mode",
     "raw_mode_hint": "Edit freely; markers must be gone before completing",
@@ -1124,5 +1125,17 @@
     "discard_file_message": "All changes to {{file}} will be lost. This can't be undone.",
     "discard_confirm": "Discard",
     "discard_folder_message": "All changes to the {{count}} file(s) in folder {{folder}} will be lost. This can't be undone."
+  },
+  "terminal": {
+    "terminals": "Terminals",
+    "open_terminal": "Open terminal",
+    "new_terminal": "New terminal",
+    "close_terminal": "Close terminal",
+    "clear": "Clear",
+    "choose_shell": "Choose a terminal",
+    "no_shells": "No available terminal was found on this computer.",
+    "error_opening": "Error opening terminal",
+    "exited": "Exited",
+    "no_terminals_hint": "No open terminals. Use Open → Open terminal"
   }
 }

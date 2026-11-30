@@ -86,6 +86,7 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .manage(commands::integrated_terminal::TerminalState::default())
         .setup(|app| {
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -191,6 +192,11 @@ fn main() {
             commands::terminal::open_browser,
             commands::terminal::open_git_bash,
             commands::terminal::open_repo_in_browser,
+            commands::integrated_terminal::list_terminal_shells,
+            commands::integrated_terminal::terminal_spawn,
+            commands::integrated_terminal::terminal_write,
+            commands::integrated_terminal::terminal_resize,
+            commands::integrated_terminal::terminal_kill,
             commands::vs_code::open_vscode,
             commands::vs_code::open_vscode_diff,
             commands::vs_code::open_vscode_git_diff,

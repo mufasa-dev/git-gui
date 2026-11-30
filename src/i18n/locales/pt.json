@@ -593,6 +593,7 @@
     "lines_selected": "linhas selecionadas",
     "click_lines_hint": "Escolha um lado inteiro ou clique nas linhas para montar o resultado",
     "empty_side": "(sem linhas)",
+    "wrap_lines": "Quebrar linhas",
     "edit_raw": "Editar texto",
     "visual_mode": "Modo visual",
     "raw_mode_hint": "Edite livremente; os marcadores precisam sumir antes de concluir",
@@ -1124,5 +1125,17 @@
     "discard_file_message": "Todas as alterações de {{file}} serão perdidas. Essa ação não pode ser desfeita.",
     "discard_confirm": "Descartar",
     "discard_folder_message": "Todas as alterações dos {{count}} arquivo(s) da pasta {{folder}} serão perdidas. Essa ação não pode ser desfeita."
+  },
+  "terminal": {
+    "terminals": "Terminais",
+    "open_terminal": "Abrir terminal",
+    "new_terminal": "Novo terminal",
+    "close_terminal": "Fechar terminal",
+    "clear": "Limpar",
+    "choose_shell": "Escolha o terminal",
+    "no_shells": "Nenhum terminal disponível foi encontrado neste computador.",
+    "error_opening": "Erro ao abrir terminal",
+    "exited": "Finalizado",
+    "no_terminals_hint": "Nenhum terminal aberto. Use Abrir → Abrir terminal"
   }
 }

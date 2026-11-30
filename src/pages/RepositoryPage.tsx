@@ -15,6 +15,8 @@ import { load } from "@tauri-apps/plugin-store";
 import defaultAvatarImg from "../assets/default_avatar.png";
 import { azureService } from "../services/azure";
 import { getProviderFromUrl } from "../utils/gitProvider";
+import { closeTerminalsForRepo, terminalsForRepo } from "../components/Terminal/terminalStore";
+const TerminalPage = lazy(() => import("../components/Terminal/TerminalPage"));
 const FilesList = lazy(() => import("./FilesList"));
 const Dashboard = lazy(() => import("./Dashboard"));
 const ProviderAuthPage = lazy(() => import("./ProviderAuthPage"));
@@ -187,8 +189,16 @@ export default function RepoTabsPage() {
       return next;
     });
     clearCommitDraft(id);
+    void closeTerminalsForRepo(id);
     saveRepos(nextRepos);
   };
+
+  // A tela de terminais só existe enquanto o projeto ativo tiver algum terminal aberto.
+  createEffect(() => {
+    if (activePage() === 'terminal' && terminalsForRepo(active()).length === 0) {
+      setActivePage('commits');
+    }
+  });
 
   createEffect(() => {
     const currentRepos = repos();
@@ -304,6 +314,8 @@ export default function RepoTabsPage() {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Dentro do terminal integrado o Ctrl+W pertence ao shell (apagar palavra).
+      if ((e.target as HTMLElement | null)?.closest?.(".xterm")) return;
       if (e.ctrlKey && e.key.toLowerCase() === "w") {
         e.preventDefault();
         if (active()) {
@@ -647,6 +659,7 @@ export default function RepoTabsPage() {
             onBranchChange={(branch) => active() && setViewBranch(active()!, branch)}
             setActive={setActive}
             setRepos={setRepos}
+            goToPage={setActivePage}
           />
 
           <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-200 dark:bg-gray-900">
@@ -655,6 +668,7 @@ export default function RepoTabsPage() {
                 active={activePage()} 
                 onChangeActive={setActivePage}
                 isLogged={isLoggedOnProvider()}
+                terminalCount={terminalsForRepo(active()).length}
               />
             </Show>
             
@@ -766,6 +780,11 @@ export default function RepoTabsPage() {
                     <PipelinesPage repo={currentRepo()} provider={provider()} remoteUrl={remoteUrl()!} />
                   )}
                 </Show>
+              </Match>
+
+              {/* Caso: Terminais integrados (por projeto) */}
+              <Match when={active() && activePage() === 'terminal'}>
+                <TerminalPage repoPath={active()!} />
               </Match>
 
               <Match when={active() && activePage() === 'profile'}>

@@ -593,6 +593,7 @@
     "lines_selected": "righe selezionate",
     "click_lines_hint": "Scegli un lato intero o clicca sulle righe per comporre il risultato",
     "empty_side": "(nessuna riga)",
+    "wrap_lines": "A capo automatico",
     "edit_raw": "Modifica testo",
     "visual_mode": "Modalità visuale",
     "raw_mode_hint": "Modifica liberamente; i marcatori devono sparire prima di completare",
@@ -1124,5 +1125,17 @@
     "discard_file_message": "Tutte le modifiche a {{file}} andranno perse. L'azione non può essere annullata.",
     "discard_confirm": "Scarta",
     "discard_folder_message": "Tutte le modifiche ai {{count}} file della cartella {{folder}} andranno perse. L'azione non può essere annullata."
+  },
+  "terminal": {
+    "terminals": "Terminali",
+    "open_terminal": "Apri terminale",
+    "new_terminal": "Nuovo terminale",
+    "close_terminal": "Chiudi terminale",
+    "clear": "Pulisci",
+    "choose_shell": "Scegli il terminale",
+    "no_shells": "Nessun terminale disponibile trovato su questo computer.",
+    "error_opening": "Errore durante l'apertura del terminale",
+    "exited": "Terminato",
+    "no_terminals_hint": "Nessun terminale aperto. Usa Apri → Apri terminale"
   }
 }

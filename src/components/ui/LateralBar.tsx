@@ -7,6 +7,7 @@ import testIcon from "../../assets/test_silver.png";
 import prIcon from "../../assets/pr_silver.png";
 import rocketIcon from "../../assets/rocket_silver.png";
 import profileIcon from "../../assets/profile_silver.png";
+import terminalIcon from "../../assets/terminal_silver.png";
 // import aiIcon from "../../assets/ask_silver.png"; // usado apenas pelo botão de IA, desabilitado temporariamente
 import Tooltip from "./Tooltip";
 import { createEffect, Show } from "solid-js";
@@ -17,6 +18,8 @@ export default function LateralBar(props: {
   repos: Repo[];
   active: string | null;
   isLogged: boolean;
+  /** Quantidade de terminais integrados abertos no projeto ativo. */
+  terminalCount: number;
   onChangeActive: (id: string) => void;
 }) {
   const { t } = useApp();
@@ -60,6 +63,24 @@ export default function LateralBar(props: {
           </Show>
         </div>
       </Tooltip>
+      <Show when={props.terminalCount > 0}>
+        <Tooltip text={ t('terminal').no_terminals_hint} class="mb-2">
+          <div class="relative w-full">
+            <Button
+              class={`left-btn w-full ${props.active === "terminal" ? "selected" : ""} ${props.terminalCount === 0 ? "pointer-events-none opacity-40" : ""}`}
+              disabled={props.terminalCount === 0}
+              onClick={() => props.onChangeActive("terminal")}
+            >
+              <img src={terminalIcon} class="h-10" />
+            </Button>
+            <Show when={props.terminalCount > 0}>
+              <span class="pointer-events-none absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white shadow-[0_0_8px_rgba(16,185,129,0.7)]">
+                {props.terminalCount}
+              </span>
+            </Show>
+          </div>
+        </Tooltip>
+      </Show>
       <Tooltip text={t('dashboard').dashboard} class="mb-2">
         <Button class={`left-btn w-full ${props.active === "dashboard" ? "selected" : ""}`} onClick={() => props.onChangeActive("dashboard")}>
           <img src={dashboardIcon} class="h-10" />

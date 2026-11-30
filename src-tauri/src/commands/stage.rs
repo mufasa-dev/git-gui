@@ -8,7 +8,9 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 const PREVIEW_MAX_BYTES: usize = 2 * 1024 * 1024;
-const PREVIEW_MAX_LINES: usize = 1000;
+/// Arquivo em conflito é mostrado inteiro (o resolvedor precisa de todos os
+/// marcadores); o limite real é o de bytes. Este teto só evita absurdos.
+const CONFLICT_MAX_LINES: usize = 100_000;
 
 /// Linhas de diff na primeira carga; o front pede mais em páginas ("Mostrar mais").
 const DIFF_DEFAULT_LINES: usize = 2000;
@@ -218,7 +220,7 @@ fn file_metadata(path: &Path) -> (u64, bool, bool) {
     (size, is_binary, is_previewable)
 }
 
-fn text_preview(bytes: &[u8]) -> TextPreview {
+fn text_preview(bytes: &[u8], max_lines: usize) -> TextPreview {
     let byte_truncated = bytes.len() > PREVIEW_MAX_BYTES;
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(PREVIEW_MAX_BYTES)]);
     let mut content = String::new();
@@ -226,7 +228,7 @@ fn text_preview(bytes: &[u8]) -> TextPreview {
     let mut truncated = byte_truncated;
 
     for line in text.split_inclusive('\n') {
-        if line_count >= PREVIEW_MAX_LINES {
+        if line_count >= max_lines {
             truncated = true;
             break;
         }
@@ -236,7 +238,7 @@ fn text_preview(bytes: &[u8]) -> TextPreview {
 
     if !text.is_empty()
         && !text.ends_with('\n')
-        && line_count < PREVIEW_MAX_LINES
+        && line_count < max_lines
         && content.len() < text.len()
     {
         content.push_str(&text[content.len()..]);
@@ -942,7 +944,7 @@ pub fn get_diff_paged_blocking(
             }));
         }
 
-        let preview = text_preview(sample.as_deref().unwrap_or_default());
+        let preview = text_preview(sample.as_deref().unwrap_or_default(), CONFLICT_MAX_LINES);
         if preview.truncated {
             return Ok(json!({
                 "diff": "",
@@ -1067,17 +1069,28 @@ mod tests {
         let content = (0..1200)
             .map(|line| format!("line-{line}\n"))
             .collect::<String>();
-        let preview = text_preview(content.as_bytes());
+        let preview = text_preview(content.as_bytes(), 1000);
 
-        assert_eq!(preview.line_count, PREVIEW_MAX_LINES);
+        assert_eq!(preview.line_count, 1000);
         assert!(preview.truncated);
-        assert!(preview.content.lines().count() <= PREVIEW_MAX_LINES);
+        assert!(preview.content.lines().count() <= 1000);
+    }
+
+    #[test]
+    fn conflict_preview_keeps_files_over_1000_lines() {
+        let content = (0..1120)
+            .map(|line| format!("line-{line}\n"))
+            .collect::<String>();
+        let preview = text_preview(content.as_bytes(), CONFLICT_MAX_LINES);
+
+        assert_eq!(preview.line_count, 1120);
+        assert!(!preview.truncated);
     }
 
     #[test]
     fn preview_limits_bytes() {
         let content = "x".repeat(PREVIEW_MAX_BYTES + 128);
-        let preview = text_preview(content.as_bytes());
+        let preview = text_preview(content.as_bytes(), CONFLICT_MAX_LINES);
 
         assert!(preview.truncated);
         assert!(preview.content.len() <= PREVIEW_MAX_BYTES + 1);

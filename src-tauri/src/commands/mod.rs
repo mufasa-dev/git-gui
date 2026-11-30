@@ -3,6 +3,7 @@ pub mod commit;
 pub mod dashboard;
 pub mod git_config;
 pub mod image;
+pub mod integrated_terminal;
 pub mod merge;
 pub mod pull_request;
 pub mod pr_conflict;

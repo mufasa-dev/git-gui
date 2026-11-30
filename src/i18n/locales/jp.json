@@ -593,6 +593,7 @@
     "lines_selected": "行を選択中",
     "click_lines_hint": "片側全体を選ぶか、行をクリックして結果を作成",
     "empty_side": "（行なし）",
+    "wrap_lines": "行を折り返す",
     "edit_raw": "テキスト編集",
     "visual_mode": "ビジュアルモード",
     "raw_mode_hint": "自由に編集できます。完了前にマーカーを削除してください",
@@ -1124,5 +1125,17 @@
     "discard_file_message": "{{file}} のすべての変更が失われます。元に戻せません。",
     "discard_confirm": "破棄",
     "discard_folder_message": "フォルダー {{folder}} 内の {{count}} 個のファイルのすべての変更が失われます。元に戻せません。"
+  },
+  "terminal": {
+    "terminals": "ターミナル",
+    "open_terminal": "ターミナルを開く",
+    "new_terminal": "新しいターミナル",
+    "close_terminal": "ターミナルを閉じる",
+    "clear": "クリア",
+    "choose_shell": "ターミナルを選択",
+    "no_shells": "このコンピューターで利用可能なターミナルが見つかりません。",
+    "error_opening": "ターミナルを開く際にエラーが発生しました",
+    "exited": "終了",
+    "no_terminals_hint": "開いているターミナルはありません。開く → ターミナルを開く"
   }
 }

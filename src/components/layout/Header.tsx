@@ -1,6 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { Repo } from "../../models/Repo.model";
-import { openBash, openConsole, openFileManager, openRepositoryBrowser, openVsCode } from "../../services/openService";
+import { openFileManager, openRepositoryBrowser, openVsCode } from "../../services/openService";
 import Button from "../ui/Button";
 import DropdownButton from "../ui/DropdownButton";
 import NewBranchModal from "../branch/NewBranchModal";
@@ -19,7 +19,6 @@ import { path } from "@tauri-apps/api";
 import Dialog from "../ui/Dialog";
 import { notify } from "../../utils/notifications";
 import vsCodeIcon from "../../assets/vscode.png";
-import bashIcon from "../../assets/bash.png";
 import openIcon from "../../assets/open_icon.png";
 import internetIcon from "../../assets/worldwide.png";
 import { useLoading } from "../ui/LoadingContext";
@@ -29,6 +28,9 @@ import { azureService } from "../../services/azure";
 import { getProviderFromUrl } from "../../utils/gitProvider";
 import CreateStashModal from "../repo/CreateStashModal";
 import { openClaudeCodeTerminal } from "../../services/aiService";
+import ShellPickerDialog from "../Terminal/ShellPickerDialog";
+import { createTerminal, loadShells } from "../Terminal/terminalStore";
+import { ShellInfo } from "../../services/terminalService";
 
 type Props = {
     repos: Repo[];
@@ -41,6 +43,7 @@ type Props = {
     onBranchChange?: (branch: string) => void;
     setActive: (path: string | null) => void;
     setRepos: (repos: Repo[]) => void;
+    goToPage?: (page: string) => void;
 };
 
 export default function Header(props: Props) {
@@ -55,6 +58,8 @@ export default function Header(props: Props) {
     const [platform, setPlatform] = createSignal("");
     const [showModalPullOpts, setShowModalPullOpts] = createSignal(false);
     const [showCreateStash, setShowCreateStash] = createSignal(false);
+    const [shellOptions, setShellOptions] = createSignal<ShellInfo[]>([]);
+    const [showShellPicker, setShowShellPicker] = createSignal(false);
     const [modalInfo, setModalInfo] = createSignal<{
       repoPath: string;
       branch: string;
@@ -306,6 +311,35 @@ export default function Header(props: Props) {
       }
     };
 
+    // Terminal integrado: escolhe o shell (ou abre direto se só houver um) e vai para a tela de terminais.
+    const startTerminal = async (shell: ShellInfo) => {
+      const repoPath = props.active;
+      setShowShellPicker(false);
+      if (!repoPath) return;
+      try {
+        await createTerminal(repoPath, shell);
+        props.goToPage?.("terminal");
+      } catch (error) {
+        notify.error(t("terminal").error_opening, String(error));
+      }
+    };
+
+    const openIntegratedTerminal = async () => {
+      try {
+        const shells = await loadShells();
+        if (shells.length === 0) {
+          notify.error(t("terminal").error_opening, t("terminal").no_shells);
+        } else if (shells.length === 1) {
+          await startTerminal(shells[0]);
+        } else {
+          setShellOptions(shells);
+          setShowShellPicker(true);
+        }
+      } catch (error) {
+        notify.error(t("terminal").error_opening, String(error));
+      }
+    };
+
     onMount(async () => {
       const plat = platform();
       setPlatform(plat); // "windows", "macos", "linux", etc.
@@ -384,16 +418,8 @@ export default function Header(props: Props) {
               options={[
                 {
                   img: newWindowIcon,
-                  label: t('repository').open_console,
-                  action: () => {
-                    try {
-                      console.log("Abrindo console...", props);
-                      openConsole(props.active!)
-                    } catch (error) {
-                      const errorMessage = typeof error === 'string' ? error : String(error);
-                      notify.error('Erro ao abrir console', errorMessage);
-                    }
-                  }
+                  label: t('terminal').open_terminal,
+                  action: () => void openIntegratedTerminal()
                 },
                 {
                   img: newWindowIcon,
@@ -404,12 +430,6 @@ export default function Header(props: Props) {
                       notify.error('Erro ao abrir Claude Code', String(error));
                     });
                   }
-                },
-                {
-                  img: bashIcon,
-                  label: "Abrir no Git Bash",
-                  hide: platform() != "windows",
-                  action: () => openBash(props.active!)
                 },
                 {
                   img: folderIcon,
@@ -429,6 +449,13 @@ export default function Header(props: Props) {
               ]}
             />
           </Show>
+
+          <ShellPickerDialog
+            open={showShellPicker()}
+            shells={shellOptions()}
+            onPick={shell => void startTerminal(shell)}
+            onClose={() => setShowShellPicker(false)}
+          />
 
           <CreateStashModal
             open={showCreateStash()}
