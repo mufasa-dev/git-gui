@@ -355,8 +355,117 @@ const angularPipe = (_m: string, bar: string, ws: string, name: string, colon?: 
     `<span class="${NG_PIPE_OPERATOR}">${bar}</span>${ws}<span class="${NG_PIPE_NAME}">${name}</span>` +
     (colon ? `<span class="${NG_PIPE_OPERATOR}">${colon}</span>` : "");
 
+// ---------- Ruby ----------
+const RB_KEYWORD = "text-fuchsia-500 dark:text-purple-400";
+const RB_COMMENT = "text-green-600 dark:text-green-500 italic";
+const RB_SYMBOL = "text-indigo-500 dark:text-indigo-300";
+const RB_VARIABLE = "text-cyan-600 dark:text-cyan-300";
+const RB_PARAM = "text-sky-700 dark:text-sky-300";
+const RB_TYPE = "text-teal-500 dark:text-teal-300";
+const RB_CONSTANT = "text-yellow-600 dark:text-yellow-200/80";
+const RB_METHOD = "text-yellow-500 dark:text-yellow-200";
+const RB_NUMBER = "text-orange-500";
+const RB_PUNCT = "text-gray-400";
+
+const rbSpan = (cls: string, text: string) => `<span class="${cls}">${text}</span>`;
+
+/** Arquivos Ruby sem extensão `.rb`. */
+const RUBY_EXTENSIONS = ["rb", "rbx", "rake", "gemspec", "ru", "jbuilder", "podspec", "thor"];
+const RUBY_FILE_NAMES = ["gemfile", "rakefile", "guardfile", "podfile", "fastfile", "appfile", "brewfile", "vagrantfile", "capfile", "berksfile", "dangerfile"];
+
+const RB_KEYWORDS = [
+    "alias", "and", "begin", "break", "case", "class", "def", "do", "else", "elsif", "end", "ensure", "for", "if", "in",
+    "module", "next", "not", "or", "redo", "rescue", "retry", "return", "self", "super", "then", "undef", "unless",
+    "until", "when", "while", "yield", "__FILE__", "__LINE__", "__dir__", "__method__",
+    "require", "require_relative", "include", "extend", "prepend", "using", "attr_accessor", "attr_reader", "attr_writer",
+    "private", "protected", "public", "module_function", "raise", "lambda", "proc", "loop", "catch", "throw",
+];
+
+/** `"Olá #{user.name}"`: a interpolação fica com a cor do código, não da string. */
+const rbInterpolate = (text: string) =>
+    text.replace(/(#\{)(.*?)(\})/g, (_m, open: string, code: string, close: string) =>
+        `${rbSpan("text-blue-500 dark:text-sky-400 font-bold", open)}<span class="text-gray-900 dark:text-gray-100">${code}</span>${rbSpan("text-blue-500 dark:text-sky-400 font-bold", close)}`);
+
+const rubyPatterns = [
+    hunkHeaderPattern,
+    // Bloco de comentário (=begin ... =end): sem estado entre linhas, colore os marcadores.
+    { name: "rb-block-comment", regex: /^(=begin\b.*|=end\b.*)/g, class: RB_COMMENT },
+    // Strings, literais %w[] / %i[] e comentários na MESMA regra: quem começa primeiro ganha.
+    // Assim `# don't` não vira string e `"#1"` não vira comentário.
+    {
+        name: "rb-string-or-comment",
+        regex: /("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`(?:[^`\\]|\\.)*`?|%[qQwWiI]?(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\}))|(#.*)/g,
+        formatter: (match: string, literal?: string) => {
+            if (!literal) return rbSpan(RB_COMMENT, match);
+            const interpolates = /^["`]|^%[QWI]?[\[({]/.test(literal);
+            return rbSpan(STRING_CLASS, interpolates ? rbInterpolate(literal) : literal);
+        },
+    },
+    // Heredoc: <<~SQL, <<-EOS, <<"TEXT" (o texto já chega escapado)
+    { name: "rb-heredoc", regex: /(&lt;&lt;[~-]?)(["']?)([A-Z_][A-Z0-9_]*)\2/g, class: STRING_CLASS },
+    // def nome / def self.nome / def valido?
+    {
+        name: "rb-def",
+        regex: /\b(def)(\s+)(self\.)?([A-Za-z_]\w*[?!=]?)/g,
+        formatter: (_m: string, kw: string, ws: string, self?: string, name?: string) =>
+            `${rbSpan(RB_KEYWORD, kw)}${ws}${self ? `${rbSpan(RB_KEYWORD, "self")}${rbSpan(RB_PUNCT, ".")}` : ""}${rbSpan(RB_METHOD, name ?? "")}`,
+    },
+    // class Nome < Base / module Nome::Sub
+    {
+        name: "rb-class",
+        regex: /\b(class|module)(\s+)([A-Z][\w]*(?:::[A-Z]\w*)*)/g,
+        formatter: (_m: string, kw: string, ws: string, name: string) => `${rbSpan(RB_KEYWORD, kw)}${ws}${rbSpan(RB_TYPE, name)}`,
+    },
+    // Parâmetros de bloco: do |item, index| / { |x| ... }
+    {
+        name: "rb-block-params",
+        regex: /(\bdo\s*|\{\s*)(\|)([^|]*)(\|)/g,
+        formatter: (_m: string, opener: string, open: string, params: string, close: string) => {
+            const head = opener.trimEnd();
+            const gap = opener.slice(head.length);
+            const headHtml = head === "do" ? rbSpan(RB_KEYWORD, head) : rbSpan("text-yellow-600 dark:text-yellow-400", head);
+            const paramsHtml = params.replace(/[A-Za-z_]\w*/g, (name) => rbSpan(RB_PARAM, name));
+            return `${headHtml}${gap}${rbSpan(RB_PUNCT, open)}${paramsHtml}${rbSpan(RB_PUNCT, close)}`;
+        },
+    },
+    // Chamada de método após ponto: user.save!, items&.first, self.valid?
+    {
+        name: "rb-method-call",
+        regex: /(&amp;\.|\.)([a-z_]\w*[?!]?)/g,
+        formatter: (_m: string, dot: string, name: string) => `${rbSpan(RB_PUNCT, dot)}${rbSpan(RB_METHOD, name)}`,
+    },
+    // Chave de hash / argumento nomeado: { nome: "x" }, validates :x, presence: true
+    {
+        name: "rb-hash-key",
+        regex: /\b([a-z_]\w*[?!]?)(:)(?!:)(?=\s|$)/g,
+        formatter: (_m: string, key: string, colon: string) => `${rbSpan(RB_SYMBOL, key)}${rbSpan(RB_PUNCT, colon)}`,
+    },
+    // Símbolos: :nome, :valido?, :"..." (a string já foi colorida antes)
+    { name: "rb-symbol", regex: /(?<![:\w]):[A-Za-z_]\w*[?!=]?/g, class: RB_SYMBOL },
+    // Variáveis de instância, de classe e globais: @x, @@x, $x
+    { name: "rb-variable", regex: /@@?[A-Za-z_]\w*|\$[A-Za-z_]\w*|\$[0-9!@&~]/g, class: RB_VARIABLE },
+    // Operadores relevantes: ::, =>, ->, &.
+    { name: "rb-operator", regex: /::|=&gt;|-&gt;/g, class: RB_PUNCT },
+    // Palavras-chave (não pega `obj.class` nem `:end`)
+    {
+        name: "rb-keyword",
+        regex: new RegExp(`(?<![.:@$\\w])(?:${RB_KEYWORDS.join("|")})\\b|\\b(?:defined|block_given)\\?`, "g"),
+        class: RB_KEYWORD,
+    },
+    { name: "rb-bool", regex: /\b(true|false|nil)\b/g, class: "text-orange-500" },
+    // CONSTANTES antes de Classes
+    { name: "rb-constant", regex: /\b[A-Z][A-Z0-9_]+\b/g, class: RB_CONSTANT },
+    { name: "rb-type", regex: /\b[A-Z]\w*/g, class: RB_TYPE },
+    { name: "rb-number", regex: /\b\d[\d_]*(?:\.\d[\d_]*)?(?:e[+-]?\d+)?\b/gi, class: RB_NUMBER },
+    // Chamadas com parênteses: puts(x), valid?(y)
+    { name: "rb-func", regex: /\b([a-z_]\w*[?!]?)(?=\()/g, class: RB_METHOD },
+    { name: "rb-curly", regex: /[{}]/g, class: "text-yellow-600 dark:text-yellow-400" },
+];
+
 function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     let ext = getExtension(fileName)
+    const baseName = (fileName.split(/[\\/]/).pop() || "").toLowerCase();
+    if (RUBY_EXTENSIONS.includes(ext) || RUBY_FILE_NAMES.includes(baseName)) return rubyPatterns;
     if (ext == 'md') return mdPatterns;
     if (ext == 'json') return jsonPatterns;
     if (ext === 'yml' || ext === 'yaml') return ymlPatterns;
@@ -470,13 +579,6 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
             },
         );
     }
-    if (ext == 'rb') {
-        pattern.push({
-            name: "ruby-special", 
-            regex: /(?<!:)(:[a-zA-Z_][a-zA-Z0-9_]*)|(@[a-zA-Z_][a-zA-Z0-9_]*)/g, 
-            class: "text-indigo-400 dark:text-indigo-300" 
-        });
-    }
     if (ext == 'php') {
         pattern.push({ 
             name: "php-var", 
@@ -484,7 +586,7 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
             class: "text-teal-500 dark:text-teal-300" 
         });
     }
-    if (['php', 'rb'].includes(ext)) {
+    if (ext == 'php') {
         pattern.push({ 
             name: "constant", 
             regex: /\b([A-Z][A-Z0-9_]+)\b/g, 

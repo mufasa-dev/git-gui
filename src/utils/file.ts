@@ -100,6 +100,12 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   jsp: "Java",
   rb: "Ruby",
   rbx: "Ruby",
+  "ruby-version": "Ruby",
+  "ruby-gemset": "Ruby",
+  rake: "Ruby",
+  gemspec: "Ruby",
+  ru: "Ruby",
+  erb: "Ruby",
   godot: "GDScript",
   gd: "GDScript",
   tscn: "Scene",
@@ -176,8 +182,8 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   sql: "SQL",
   db: "Db",
   bat: "Bat",
-  cmd: "Bat", // .cmd é equivalente ao .bat no Windows
-  sh: "Shell", // Scripts shell/bash — eram contados como "Other" antes
+  cmd: "Bat",
+  sh: "Shell",
   bash: "Shell",
   zsh: "Shell",
   ps1: "PowerShell",
@@ -365,7 +371,7 @@ export const IGNORED_EXTENSIONS = [
   'vspscc', 'vssscc', 'gitmodules', 'mailmap', 'npmignore',
   'jshintrc', 'jshintignore', 'htmllintrc', 'eslintrc', 'manifest', 'orderedtest', 'xdt',
   // Modelos 3D / CAD / BIM (não são código, são assets binários como .fbx/.glb)
-  'dae', 'xkt', 'gltf', 'ifc',
+  'dae', 'xkt', 'gltf', 'ifc', 'ifcx',
   // Imagens e documentos binários adicionais
   'cur', 'jfif', 'xls',
   // Dados opacos/criptografados
@@ -373,7 +379,7 @@ export const IGNORED_EXTENSIONS = [
   // Assinaturas/chaves PGP em ASCII (.asc), imagens TIFF, templates e config do Prettier
   'asc', 'tif', 'tiff', 'template', 'prettierrc',
   // Artefatos de compilação (Rust/Cargo, C/C++, MSVC)
-  'o', 'a', 'rlib', 'rmeta', 'exp', 'ilk', 'idb', 'pch', 'gch', 'dylib', 'd', 'timestamp', 'cargo-lock', 'tag'
+  'o', 'a', 'rlib', 'rmeta', 'exp', 'ilk', 'idb', 'pch', 'gch', 'dylib', 'd', 'timestamp', 'cargo-lock', 'tag', 'inc'
 ];
 
 export const BUILD_OUTPUT_DIRS = ['node_modules', 'target', 'bin', 'obj', '.godot', '.import'];

@@ -95,7 +95,7 @@ export default function LanguageBar(props: { files: { path: string, size: number
       }))
       .filter(lang => parseFloat(lang.percent) > 0.0)
       .sort((a, b) => parseFloat(b.percent) - parseFloat(a.percent))
-      .slice(0, 14);
+      .slice(0, 18);
 
     // Transforma o mapa de "Others" em uma lista ordenada por quantidade de arquivos
     const otherDetails: OtherDetail[] = Object.entries(otherExtensionsMap)

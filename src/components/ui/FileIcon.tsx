@@ -71,6 +71,7 @@ import musicIcon from "../../assets/music.png";
 import videoIcon from "../../assets/video.png";
 import databaseIcon from "../../assets/database.png";
 import configIcon from "../../assets/config.png";
+import commandIcon from "../../assets/command.png";
 import brIcon from "../../assets/flags/br.png";
 import esIcon from "../../assets/flags/es.png";
 import enIcon from "../../assets/flags/us.png";
@@ -118,6 +119,7 @@ export default function FileIcon(props: FileIconProps) {
     if (name === 'cargo test' || name === 'rust') return rustIcon;
     if (name.includes('maven') || name.includes('gradle') || name.includes('junit') || name.includes('testng')) return javaIcon;
     if (name === 'rspec' || name === 'minitest') return rubyIcon;
+    if (['gemfile', 'gemfile.lock', 'rakefile', 'guardfile', 'capfile', '.ruby-version', '.ruby-gemset', '.rspec', '.rubocop.yml'].includes(name)) return rubyIcon;
     if (name === 'none') return alertIcon;
 
     // Checagem por arquivos de tradução
@@ -218,6 +220,13 @@ export default function FileIcon(props: FileIconProps) {
       makefile: makefileIcon,
       py: pythonIcon,
       rb: rubyIcon,
+      rbx: rubyIcon,
+      rake: rubyIcon,
+      gemspec: rubyIcon,
+      ru: rubyIcon,
+      erb: rubyIcon,
+      "ruby-version": rubyIcon,
+      "ruby-gemset": rubyIcon,
       java: javaIcon,
       jar: javaIcon,
       gradle: javaIcon,
@@ -310,9 +319,7 @@ export default function FileIcon(props: FileIconProps) {
       properties: configIcon,
       browserslistrc: configIcon,
       template: configIcon,
-      // Shaders WebGPU
       wgsl: wgslIcon,
-      // Chaves, assinaturas e certificados
       asc: ascIcon,
       pem: ascIcon,
       key: ascIcon,
@@ -320,7 +327,6 @@ export default function FileIcon(props: FileIconProps) {
       cer: ascIcon,
       pfx: ascIcon,
       p7s: ascIcon,
-      // Variações de extensões que já tinham ícone
       sass: scssIcon,
       aspx: aspIcon,
       asax: aspIcon,
@@ -331,9 +337,9 @@ export default function FileIcon(props: FileIconProps) {
       mdx: mdIcon,
       phtml: phpIcon,
       pyw: pythonIcon,
-      // PowerShell (usa o ícone de terminal)
-      ps1: gitIcon,
-      psm1: gitIcon
+      ps1: commandIcon,
+      psm1: commandIcon,
+      exe: commandIcon
     };
 
     return mapping[ext!] || defaultIcon;
