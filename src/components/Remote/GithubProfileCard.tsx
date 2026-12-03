@@ -1,153 +1,376 @@
-import { createResource, Show, For, createSignal } from "solid-js";
-import { githubService } from "../../services/github";
+import { createResource, Show, For, createSignal, createMemo } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { githubService, type GithubPinnedRepo } from "../../services/github";
 import { useRepoContext } from "../../context/RepoContext";
-// @ts-ignore
-import { marked } from "marked";
 import MarkdownViewer from "../ui/MarkdownViewer";
 import UserConnectionsModal from "./UserConnectionsModal";
 import ContributionGraph from "./GithubContributionGraph";
 import { useApp } from "../../context/AppContext";
 
+type ContributionDay = { date: string; contributionCount: number };
+type ContributionCalendar = {
+  totalContributions: number;
+  weeks: { contributionDays: ContributionDay[] }[];
+};
+
+const DATE_LOCALES: Record<string, string> = { pt: "pt-BR", en: "en-US", it: "it-IT", jp: "ja-JP" };
+
+function contributionLevel(count: number) {
+  if (count === 0) return 0;
+  if (count <= 3) return 1;
+  if (count <= 6) return 2;
+  if (count <= 9) return 3;
+  return 4;
+}
+
+function contributionStats(calendar?: ContributionCalendar | null) {
+  const days = (calendar?.weeks ?? []).flatMap((week) => week.contributionDays);
+  if (days.length === 0) return null;
+
+  let longest = 0;
+  let run = 0;
+  let best: ContributionDay = days[0];
+  for (const day of days) {
+    run = day.contributionCount > 0 ? run + 1 : 0;
+    longest = Math.max(longest, run);
+    if (day.contributionCount > best.contributionCount) best = day;
+  }
+
+  // O dia de hoje ainda pode não ter contribuições: a sequência só é
+  // interrompida a partir de ontem.
+  let current = 0;
+  let index = days.length - 1;
+  if (days[index]?.contributionCount === 0) index--;
+  while (index >= 0 && days[index].contributionCount > 0) {
+    current++;
+    index--;
+  }
+
+  return { current, longest, best };
+}
+
+function openExternal(url: string) {
+  void invoke("open_browser", { url }).catch((error) => console.error("Não foi possível abrir o link:", error));
+}
+
+function emojiText(html?: string | null) {
+  if (!html) return "";
+  return new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
+}
+
+/** Faixa do topo: as contribuições do último ano em blocos grandes. */
+function ContributionField(props: { calendar?: ContributionCalendar | null }) {
+  const weeks = () => props.calendar?.weeks ?? [];
+  return (
+    <div class="contrib-field" aria-hidden="true">
+      <div class="contrib-field-grid" style={{ "grid-template-columns": `repeat(${Math.max(weeks().length, 1)}, minmax(0, 1fr))` }}>
+        <For each={weeks()}>
+          {(week, column) => (
+            <div class="contrib-field-week" style={{ "--column": column() }}>
+              <For each={week.contributionDays}>
+                {(day) => <span data-level={contributionLevel(day.contributionCount)} />}
+              </For>
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
+
+function PinnedRepoCard(props: { repo: GithubPinnedRepo }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openExternal(props.repo.url)}
+      class="group w-full text-left rounded-xl border border-gray-200 dark:border-gray-700/70 p-3 hover:border-blue-500/60 hover:bg-blue-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 transition-colors"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <i class="fa-solid fa-book-bookmark text-gray-400 text-xs"></i>
+        <span class="font-semibold text-sm text-blue-600 dark:text-blue-400 truncate group-hover:underline">{props.repo.name}</span>
+      </div>
+      <Show when={props.repo.description}>
+        <p class="mt-1.5 text-xs text-gray-600 dark:text-gray-400 leading-relaxed line-clamp-2">{props.repo.description}</p>
+      </Show>
+      <div class="mt-2 flex items-center gap-4 text-[11px] text-gray-500">
+        <Show when={props.repo.primaryLanguage}>
+          {(language) => (
+            <span class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full" style={{ "background-color": language().color || "#8b949e" }} />
+              {language().name}
+            </span>
+          )}
+        </Show>
+        <Show when={props.repo.stargazerCount > 0}>
+          <span class="flex items-center gap-1"><i class="fa-regular fa-star"></i>{props.repo.stargazerCount}</span>
+        </Show>
+        <Show when={props.repo.forkCount > 0}>
+          <span class="flex items-center gap-1"><i class="fa-solid fa-code-fork"></i>{props.repo.forkCount}</span>
+        </Show>
+      </div>
+    </button>
+  );
+}
+
 export default function GithubProfileCard() {
   const { user, mutateUser } = useRepoContext();
   const [modalType, setModalType] = createSignal<"followers" | "following" | null>(null);
-  const { t } = useApp();
+  const { t, locale } = useApp();
 
-  const minWidth = 250;
-  const maxWidth = 500;
-  const [sidebarWidth, setSidebarWidth] = createSignal(300);
-  const [isResizing, setIsResizing] = createSignal(false);
-
-  // O recurso agora busca o pacote completo (GQL + README + ORGS)
-  const [extraData] = createResource(
+  const [profile, { refetch }] = createResource(
     () => user()?.login,
     async (login) => await githubService.getFullUserData(login)
   );
+
+  const login = () => profile()?.login || user()?.login || "";
+  const stats = createMemo(() => contributionStats(profile()?.calendar));
+  const dateLocale = () => DATE_LOCALES[locale()] ?? "pt-BR";
+  const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
+    new Date(value.length === 10 ? `${value}T00:00:00` : value).toLocaleDateString(dateLocale(), options);
+  const formatNumber = (value: number) => value.toLocaleString(dateLocale());
+  const statusEmoji = () => emojiText(profile()?.status?.emojiHTML);
 
   const handleLogout = async () => {
     await githubService.logout();
     mutateUser(null);
   };
 
-  const onMouseMove = (e: MouseEvent) => {
-    if (isResizing()) {
-      let newWidth = e.clientX;
-      if (newWidth < minWidth) newWidth = minWidth;
-      if (newWidth > maxWidth) newWidth = maxWidth;
-      setSidebarWidth(newWidth);
-    }
+  const websiteHref = () => {
+    const site = profile()?.websiteUrl;
+    if (!site) return null;
+    return /^https?:\/\//i.test(site) ? site : `https://${site}`;
   };
 
   return (
-    <div 
-      class="flex h-full w-full select-none bg-gray-200 dark:bg-gray-900 overflow-hidden p-2"
-      onMouseMove={onMouseMove}
-      onMouseUp={() => setIsResizing(false)}
-      onMouseLeave={() => setIsResizing(false)}
-    >
-      <div 
-        class="container-branch-list p-0 flex flex-col" 
-        style={{ width: `${sidebarWidth()}px` }}
+    <div class="h-full w-full overflow-y-auto bg-gray-100 dark:bg-gray-900 p-2">
+      <Show
+        when={!profile.loading}
+        fallback={
+          <div class="flex h-full items-center justify-center text-gray-400">
+            <i class="fa-solid fa-circle-notch animate-spin text-blue-500 text-2xl"></i>
+          </div>
+        }
       >
-        <div class="pb-6 flex-1 overflow-y-auto custom-scrollbar">
-          <div class="relative flex justify-center mb-4 mt-4">
-            <img 
-              src={user()?.avatar_url} 
-              class="w-32 h-32 rounded-full border-4 border-white dark:border-gray-700 shadow-xl object-cover bg-white" 
-            />
-          </div>
-
-          <div class="mb-2 px-4 text-center sm:text-left">
-            <h3 class="text-xl font-bold dark:text-white truncate">
-                {extraData()?.name || user()?.login}
-            </h3>
-            <p class="text-sm text-gray-500">@{user()?.login}</p>
-          </div>
-
-          <Show when={extraData()?.bio}>
-              <div class="pb-4 px-4">
-                  <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">{extraData()?.bio}</p>
+        <Show
+          when={profile()}
+          fallback={
+            <div class="flex h-full flex-col items-center justify-center gap-3 text-center">
+              <p class="text-sm text-gray-500 dark:text-gray-400">{t('github_profile').load_error}</p>
+              <div class="flex gap-2">
+                <button onClick={() => refetch()} class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+                  {t('github_profile').retry}
+                </button>
+                <button onClick={handleLogout} class="px-4 py-2 rounded-lg text-sm text-red-500 hover:bg-red-500/10">
+                  {t('auth').disconnect}
+                </button>
               </div>
-          </Show>
+            </div>
+          }
+        >
+          {(data) => (
+            <div class="mx-auto max-w-[1400px] flex flex-col gap-2">
+              {/* Cabeçalho */}
+              <section class="relative overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700/70 bg-white dark:bg-gray-800">
+                <ContributionField calendar={data().calendar} />
 
-          <div class="grid grid-cols-2 border-y border-gray-200 dark:border-gray-700/50 mb-6">
-            <button onClick={() => setModalType("followers")} class="text-center hover:bg-gray-200 dark:hover:bg-gray-700 p-2 transition-colors">
-              <span class="block text-lg font-black dark:text-white">{extraData()?.followers ?? '...'}</span>
-              <span class="text-[10px] uppercase text-gray-400 font-bold tracking-widest">{t('auth').followers}</span>
-            </button>
-            <button onClick={() => setModalType("following")} class="text-center border-l dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700 p-2 transition-colors">
-              <span class="block text-lg font-black dark:text-white">{extraData()?.following ?? '...'}</span>
-              <span class="text-[10px] uppercase text-gray-400 font-bold tracking-widest">{t('auth').following}</span>
-            </button>
-          </div>
+                <div class="relative px-6 pb-6 -mt-16 flex flex-col md:flex-row md:items-end gap-5">
+                  <img
+                    src={data().avatar_url || user()?.avatar_url}
+                    alt=""
+                    class="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover bg-gray-700 ring-4 ring-white dark:ring-gray-800 shadow-lg shrink-0"
+                  />
 
-          <div class="space-y-6 px-4">
-            <div class="space-y-2">
-              <Show when={extraData()?.location}>
-                <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <i class="fa-solid fa-location-dot w-4"></i>
-                  <span>{extraData()?.location}</span>
+                  <div class="flex-1 min-w-0">
+                    <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white truncate">
+                      {data().name || login()}
+                    </h1>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500 dark:text-gray-400">
+                      <span>@{login()}</span>
+                      <Show when={data().status?.message || statusEmoji()}>
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-0.5 text-xs">
+                          <Show when={statusEmoji()}><span>{statusEmoji()}</span></Show>
+                          <Show when={data().status?.message}><span class="truncate max-w-[22rem]">{data().status?.message}</span></Show>
+                        </span>
+                      </Show>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => openExternal(data().url || `https://github.com/${login()}`)}
+                      class="inline-flex items-center gap-2 rounded-lg bg-gray-900 dark:bg-white px-4 py-2 text-sm font-semibold text-white dark:text-gray-900 hover:opacity-90 transition-opacity"
+                    >
+                      <i class="fa-brands fa-github"></i>
+                      {t('github_profile').open_on_github}
+                    </button>
+                    <button
+                      onClick={handleLogout}
+                      title={t('auth').disconnect}
+                      class="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 hover:text-red-500 hover:border-red-500/50 hover:bg-red-500/5 transition-colors"
+                    >
+                      <i class="fa-solid fa-right-from-bracket"></i>
+                      <span class="hidden lg:inline">{t('auth').disconnect}</span>
+                    </button>
+                  </div>
                 </div>
-              </Show>
-              <Show when={extraData()?.company}>
-                <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <i class="fa-solid fa-building w-4"></i>
-                  <span>{extraData()?.company}</span>
+
+                <div class="px-6 pb-6 flex flex-col gap-4">
+                  <Show when={data().bio}>
+                    <p class="max-w-3xl text-[15px] leading-relaxed text-gray-700 dark:text-gray-300">{data().bio}</p>
+                  </Show>
+
+                  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-600 dark:text-gray-400">
+                    <button onClick={() => setModalType("followers")} class="hover:text-blue-500 transition-colors">
+                      <strong class="text-gray-900 dark:text-white">{formatNumber(data().followers)}</strong> {t('auth').followers.toLowerCase()}
+                    </button>
+                    <button onClick={() => setModalType("following")} class="hover:text-blue-500 transition-colors">
+                      <strong class="text-gray-900 dark:text-white">{formatNumber(data().following)}</strong> {t('auth').following.toLowerCase()}
+                    </button>
+                    <span>
+                      <strong class="text-gray-900 dark:text-white">{formatNumber(data().publicRepos)}</strong> {t('github_profile').public_repos}
+                    </span>
+
+                    <span class="hidden md:block w-px h-4 bg-gray-300 dark:bg-gray-700" />
+
+                    <Show when={data().location}>
+                      <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-gray-400"></i>{data().location}</span>
+                    </Show>
+                    <Show when={data().company}>
+                      <span class="flex items-center gap-1.5"><i class="fa-solid fa-building text-gray-400"></i>{data().company}</span>
+                    </Show>
+                    <Show when={websiteHref()}>
+                      {(href) => (
+                        <button onClick={() => openExternal(href())} class="flex items-center gap-1.5 hover:text-blue-500 transition-colors">
+                          <i class="fa-solid fa-link text-gray-400"></i>{data().websiteUrl?.replace(/^https?:\/\//i, "")}
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={data().twitterUsername}>
+                      <button onClick={() => openExternal(`https://x.com/${data().twitterUsername}`)} class="flex items-center gap-1.5 hover:text-blue-500 transition-colors">
+                        <i class="fa-brands fa-x-twitter text-gray-400"></i>@{data().twitterUsername}
+                      </button>
+                    </Show>
+                    <Show when={data().createdAt}>
+                      <span class="flex items-center gap-1.5">
+                        <i class="fa-regular fa-calendar text-gray-400"></i>
+                        {t('github_profile').joined} {formatDate(data().createdAt, { month: "long", year: "numeric" })}
+                      </span>
+                    </Show>
+                  </div>
                 </div>
+              </section>
+
+              <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-2 items-start">
+                {/* README */}
+                <section class="min-w-0 rounded-2xl border border-gray-200 dark:border-gray-700/70 bg-white dark:bg-gray-800 select-text">
+                  <header class="flex items-center gap-2 px-6 py-3 border-b border-gray-200 dark:border-gray-700/70 text-sm text-gray-500 dark:text-gray-400">
+                    <i class="fa-regular fa-file-lines"></i>
+                    <span>{login()} / README.md</span>
+                  </header>
+                  <div class="px-6 py-5">
+                    <Show
+                      when={data().readme}
+                      fallback={
+                        <div class="py-12 text-center flex flex-col items-center gap-3">
+                          <p class="text-sm text-gray-600 dark:text-gray-300">{t('github_profile').readme_empty}</p>
+                          <p class="max-w-md text-xs text-gray-500">{t('github_profile').readme_empty_hint}</p>
+                          <button
+                            onClick={() => openExternal(`https://github.com/new?name=${encodeURIComponent(login())}`)}
+                            class="mt-1 px-4 py-2 rounded-lg border border-blue-500 text-blue-500 hover:bg-blue-500/10 text-sm font-semibold"
+                          >
+                            {t('github_profile').create_readme}
+                          </button>
+                        </div>
+                      }
+                    >
+                      <MarkdownViewer content={data().readme || ""} repo={{ owner: login(), repo: login() }} />
+                    </Show>
+                  </div>
+                </section>
+
+                {/* Lateral */}
+                <aside class="flex flex-col gap-2">
+                  <Show when={stats()}>
+                    {(s) => (
+                      <section class="rounded-2xl border border-gray-200 dark:border-gray-700/70 bg-white dark:bg-gray-800 p-5">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{t('github_profile').activity}</h2>
+                        <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+                          <div class="col-span-2">
+                            <dt class="text-xs text-gray-500">{t('github_profile').contributions_year}</dt>
+                            <dd class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white tabular-nums">
+                              {formatNumber(data().calendar?.totalContributions ?? 0)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-xs text-gray-500">{t('github_profile').current_streak}</dt>
+                            <dd class="text-lg font-semibold text-gray-900 dark:text-white tabular-nums">
+                              {s().current} <span class="text-xs font-normal text-gray-500">{s().current === 1 ? t('github_profile').day : t('github_profile').days}</span>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-xs text-gray-500">{t('github_profile').longest_streak}</dt>
+                            <dd class="text-lg font-semibold text-gray-900 dark:text-white tabular-nums">
+                              {s().longest} <span class="text-xs font-normal text-gray-500">{s().longest === 1 ? t('github_profile').day : t('github_profile').days}</span>
+                            </dd>
+                          </div>
+                          <Show when={s().best.contributionCount > 0}>
+                            <div class="col-span-2">
+                              <dt class="text-xs text-gray-500">{t('github_profile').best_day}</dt>
+                              <dd class="text-sm text-gray-700 dark:text-gray-300">
+                                <span class="font-semibold text-gray-900 dark:text-white tabular-nums">{s().best.contributionCount}</span>
+                                {" "}{t('github_profile').contributions_on}{" "}
+                                {formatDate(s().best.date, { day: "numeric", month: "long", year: "numeric" })}
+                              </dd>
+                            </div>
+                          </Show>
+                        </dl>
+                      </section>
+                    )}
+                  </Show>
+
+                  <Show when={(data().pinned?.length ?? 0) > 0}>
+                    <section class="rounded-2xl border border-gray-200 dark:border-gray-700/70 bg-white dark:bg-gray-800 p-5">
+                      <h2 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">{t('github_profile').pinned}</h2>
+                      <div class="flex flex-col gap-2">
+                        <For each={data().pinned}>{(repo) => <PinnedRepoCard repo={repo} />}</For>
+                      </div>
+                    </section>
+                  </Show>
+
+                  <Show when={(data().orgs?.length ?? 0) > 0}>
+                    <section class="rounded-2xl border border-gray-200 dark:border-gray-700/70 bg-white dark:bg-gray-800 p-5">
+                      <h2 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">{t('github_profile').organizations}</h2>
+                      <div class="flex flex-wrap gap-2">
+                        <For each={data().orgs}>
+                          {(org: any) => (
+                            <button
+                              onClick={() => openExternal(`https://github.com/${org.login}`)}
+                              title={org.login}
+                              class="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                            >
+                              <img src={org.avatar_url} alt={org.login} class="w-9 h-9 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-blue-500 transition-colors" />
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </section>
+                  </Show>
+                </aside>
+              </div>
+
+              <Show when={data().calendar}>
+                <ContributionGraph calendar={data().calendar} />
               </Show>
             </div>
+          )}
+        </Show>
+      </Show>
 
-            <Show when={extraData()?.orgs && (extraData()?.orgs?.length ?? 0) > 0}>
-              <div class="mt-8">
-                <p class="text-[10px] font-black text-gray-400 uppercase mb-3 tracking-widest">{t('provider').organization}</p>
-                <div class="flex gap-2 flex-wrap">
-                  <For each={extraData()?.orgs || []}>
-                    {(org: any) => (
-                      <img src={org.avatar_url} title={org.login} class="w-7 h-7 rounded border dark:border-gray-700" />
-                    )}
-                  </For>
-                </div>
-              </div>
-            </Show>
-          </div>
-
-          <div class="px-4 mt-auto pt-6">
-            <button onClick={handleLogout} class="w-full py-2 bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 
-                                                  rounded-xl font-bold text-[10px] hover:bg-red-200 dark:hover:bg-red-900/40 
-                                                  transition-colors uppercase tracking-widest">
-              {t('auth').disconnect}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="resize-bar-vertical" onMouseDown={() => setIsResizing(true)}></div>
-
-      <div class="flex-1 flex flex-col overflow-hidden">
-        <div class="overflow-y-auto custom-scrollbar" style={{ height: "calc(100vh - 124px)" }}>
-          <div class="container-branch-list p-6 select-text mb-2">
-            <Show when={!extraData.loading} fallback={<div class="animate-pulse p-4">{t('common').loading}</div>}>
-              <Show when={extraData()?.readme} fallback={<div class="py-20 text-center text-gray-400 italic">README não encontrado.</div>}>
-                <div class="flex items-center gap-2 mb-6 text-gray-400 text-[10px] font-black uppercase tracking-[0.2em]">
-                  <i class="fa-solid fa-terminal text-blue-500"></i>
-                  <span>{user()?.login} / README.md</span>
-                </div>
-                <MarkdownViewer content={extraData()?.readme || ""} />
-              </Show>
-            </Show>
-          </div>
-
-          <Show when={!extraData.loading && extraData()?.calendar}>
-            <ContributionGraph calendar={extraData()?.calendar} />
-          </Show>
-        </div>
-      </div>
-
-      <UserConnectionsModal 
-        isOpen={modalType() !== null} 
-        onClose={() => setModalType(null)} 
-        username={user()?.login || ""} 
-        type={modalType() as any} 
+      <UserConnectionsModal
+        isOpen={modalType() !== null}
+        onClose={() => setModalType(null)}
+        username={login()}
+        type={modalType() as any}
       />
     </div>
   );

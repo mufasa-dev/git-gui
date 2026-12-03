@@ -11,7 +11,23 @@ export const PROFILE_GRAPHQL_QUERY = `
       twitterUsername
       followers { totalCount }
       following { totalCount }
-      status { message emoji }
+      status { message emoji emojiHTML }
+      url
+      createdAt
+      repositories(ownerAffiliations: OWNER, privacy: PUBLIC) { totalCount }
+      pinnedItems(first: 6, types: REPOSITORY) {
+        nodes {
+          ... on Repository {
+            name
+            nameWithOwner
+            description
+            url
+            stargazerCount
+            forkCount
+            primaryLanguage { name color }
+          }
+        }
+      }
       contributionsCollection {
         contributionCalendar {
           totalContributions

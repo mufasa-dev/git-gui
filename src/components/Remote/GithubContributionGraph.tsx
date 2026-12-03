@@ -36,7 +36,7 @@ export default function ContributionGraph(props: { calendar?: any, loading?: boo
                 <div class="flex items-center gap-4">
                     <span class="text-sm font-bold dark:text-gray-200">
                         <i class="fa fa-code-commit text-green-500"></i> 
-                        {props.calendar?.totalContributions.toLocaleString('pt-BR')} 
+                        {' '}{props.calendar?.totalContributions.toLocaleString()}{' '}
                         {t('dashboard').contributions_last_year}
                     </span>
                 </div>

@@ -36,6 +36,16 @@ async function githubRequest(path: string, init: RequestInit = {}) {
 // Login via Device Flow do GitHub (ver src-tauri/src/git_hub/auth.rs).
 // Não usa client_secret: o app mostra um código, o usuário digita esse código
 // em github.com/login/device e o app fica consultando até a autorização sair.
+export type GithubPinnedRepo = {
+  name: string;
+  nameWithOwner: string;
+  description: string | null;
+  url: string;
+  stargazerCount: number;
+  forkCount: number;
+  primaryLanguage: { name: string; color: string | null } | null;
+};
+
 export type GithubDeviceCode = {
   deviceCode: string;
   userCode: string;
@@ -224,6 +234,13 @@ export const githubService = {
         avatar_url: user.avatarUrl,
         followers: user.followers.totalCount,
         following: user.following.totalCount,
+        websiteUrl: user.websiteUrl as string | null,
+        twitterUsername: user.twitterUsername as string | null,
+        status: user.status as { message: string | null; emoji: string | null; emojiHTML: string | null } | null,
+        url: user.url as string,
+        createdAt: user.createdAt as string,
+        publicRepos: user.repositories?.totalCount ?? 0,
+        pinned: ((user.pinnedItems?.nodes ?? []) as any[]).filter(Boolean) as GithubPinnedRepo[],
         calendar: user.contributionsCollection.contributionCalendar,
         orgs: Array.isArray(orgs) ? orgs : [],
         readme: readme, // Retorna o texto bruto do MD

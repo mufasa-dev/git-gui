@@ -568,3 +568,82 @@ body,
 .code-editor-line.merge-line-incoming {
   background-color: rgb(59 130 246 / 0.16);
 }
+
+/* ── Markdown renderizado (README, descrições de PR, comentários) ─────────── */
+/* Imagens dentro de links e em sequência ficam lado a lado, como no GitHub
+   (badges do shields.io, ícones do skillicons.dev etc.). */
+.markdown-body img {
+  display: inline-block;
+  margin: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.markdown-body a > img + img,
+.markdown-body a + a {
+  margin-left: 0.25rem;
+}
+.markdown-body p:has(> img),
+.markdown-body p:has(> a > img) {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.markdown-body a:has(> img) {
+  text-decoration: none;
+}
+/* `<div align="center">` usado em muitos READMEs. */
+.markdown-body [align="center"] {
+  text-align: center;
+}
+.markdown-body [align="right"] {
+  text-align: right;
+}
+/* "#" sozinho vira um divisor, como no GitHub. */
+.markdown-body h1:empty {
+  margin: 1.5rem 0;
+  border-bottom: 1px solid rgb(55 65 81 / 0.8);
+}
+.markdown-body h3 {
+  margin-top: 1.75rem;
+}
+
+/* ── Perfil do GitHub: faixa de contribuições no topo ────────────────────── */
+.contrib-field {
+  height: 11rem;
+  overflow: hidden;
+  padding: 0.75rem 0.75rem 0;
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.85) 15%, transparent 95%);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.85) 15%, transparent 95%);
+}
+.contrib-field-grid {
+  display: grid;
+  gap: 4px;
+}
+.contrib-field-week {
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  gap: 4px;
+}
+.contrib-field-week > span {
+  aspect-ratio: 1 / 1;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.04);
+  animation: contrib-field-in 600ms ease-out both;
+  animation-delay: calc(var(--column, 0) * 14ms);
+}
+.contrib-field-week > span[data-level="1"] { background: #9be9a8; }
+.contrib-field-week > span[data-level="2"] { background: #40c463; }
+.contrib-field-week > span[data-level="3"] { background: #30a14e; }
+.contrib-field-week > span[data-level="4"] { background: #216e39; }
+.dark .contrib-field-week > span { background: rgb(255 255 255 / 0.035); }
+.dark .contrib-field-week > span[data-level="1"] { background: #0e4429; }
+.dark .contrib-field-week > span[data-level="2"] { background: #006d32; }
+.dark .contrib-field-week > span[data-level="3"] { background: #26a641; }
+.dark .contrib-field-week > span[data-level="4"] { background: #39d353; }
+
+@keyframes contrib-field-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contrib-field-week > span { animation: none; }
+}
