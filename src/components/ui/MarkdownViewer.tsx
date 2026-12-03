@@ -1,23 +1,30 @@
 import { createMemo, createEffect, onCleanup } from "solid-js";
-import { marked, Renderer } from "marked";
+import { invoke } from "@tauri-apps/api/core";
 import { azureService } from "../../services/azure";
+import { renderMarkdown, type MarkdownRepoContext } from "../../utils/markdown";
 
-export default function MarkdownViewer(props: { content: string | undefined, class?: string }) {
-  const renderer = new Renderer();
-  console.log("MarkdownViewer: props.content", props.content);
-  // Sobrescreve o método link usando a assinatura antiga (compatível com marked v4)
-  // Usamos `as any` para evitar erro de tipo no TypeScript
-  (renderer as any).link = function(href: string, title: string, text: string) {
-    return `<a href="javascript:void(0)" onclick="window.openExternal('${href}')" title="${title || ''}" class="external-link">${text}</a>`;
+export default function MarkdownViewer(props: {
+  content: string | undefined;
+  class?: string;
+  /** Repositório de origem, para resolver imagens e links relativos. */
+  repo?: MarkdownRepoContext;
+}) {
+  const cleanHtml = createMemo(() => renderMarkdown(props.content || "", props.repo));
+
+  // Links abrem no navegador do sistema (nunca dentro do app). Âncoras (#)
+  // continuam rolando a página normalmente.
+  const handleClick = (event: MouseEvent) => {
+    const anchor = (event.target as HTMLElement | null)?.closest("a");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href");
+    if (!href || href.startsWith("#")) return;
+    event.preventDefault();
+    void invoke("open_browser", { url: href }).catch((error) => {
+      console.error("Não foi possível abrir o link:", href, error);
+    });
   };
 
-  const cleanHtml = createMemo(() => {
-    const rawMd = props.content || "";
-    // Força o retorno como string (marcação síncrona)
-    return marked.parse(rawMd, { gfm: true, breaks: true, renderer }) as string;
-  });
-
-  // Função para carregar imagens autenticadas
+  // Imagens anexadas no Azure DevOps exigem autenticação.
   const loadAuthenticatedImages = async (container: HTMLElement) => {
     const images = container.querySelectorAll('img[src*="dev.azure.com"]');
     if (images.length === 0) return;
@@ -36,23 +43,19 @@ export default function MarkdownViewer(props: { content: string | undefined, cla
           },
         });
         if (!response.ok) throw new Error('Falha ao carregar imagem');
-        
+
         const blob = await response.blob();
         const objectURL = URL.createObjectURL(blob);
         img.setAttribute('src', objectURL);
-        // Armazena a URL original para limpeza
         (img as HTMLImageElement).dataset.originalSrc = originalSrc;
       } catch (error) {
         console.error('Erro ao carregar imagem autenticada:', originalSrc, error);
-        // Fallback: tenta carregar diretamente (pode não funcionar)
-        // img.src = originalSrc;
       }
     }
   };
 
   let containerRef: HTMLElement | undefined;
 
-  // Quando o HTML for renderizado, carrega as imagens
   createEffect(() => {
     if (cleanHtml() && containerRef) {
       queueMicrotask(() => {
@@ -61,7 +64,6 @@ export default function MarkdownViewer(props: { content: string | undefined, cla
     }
   });
 
-  // Limpeza das URLs blob quando o componente desmontar
   onCleanup(() => {
     if (containerRef) {
       const blobs = containerRef.querySelectorAll('img[data-original-src]');
@@ -75,10 +77,11 @@ export default function MarkdownViewer(props: { content: string | undefined, cla
   });
 
   return (
-    <article 
+    <article
       ref={containerRef}
-      class={`prose dark:prose-invert max-w-none ${props.class || ""}`}
-      innerHTML={cleanHtml()} 
+      onClick={handleClick}
+      class={`markdown-body prose dark:prose-invert max-w-none ${props.class || ""}`}
+      innerHTML={cleanHtml()}
     />
   );
 }

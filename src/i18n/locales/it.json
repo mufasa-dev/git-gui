@@ -376,6 +376,14 @@
     "saving_on_stash": "Salvataggio delle modifiche locali nello Stash..."
   },
   "stash": {
+    "message_placeholder": "Es.: modifiche alla schermata di login",
+    "mode_label": "Cosa salvare",
+    "mode_all": "Tutte le modifiche",
+    "mode_all_desc": "Salva le modifiche in stage e non in stage. La working tree resta pulita.",
+    "mode_keep_index_desc": "Salva tutto, ma ciò che è in stage resta nella working tree.",
+    "mode_staged_only_desc": "Salva solo ciò che è in stage. Il resto rimane com'è.",
+    "include_untracked_desc": "Anche i nuovi file mai aggiunti a Git finiscono nello stash.",
+    "include_untracked_unavailable": "Git non consente di includere file non tracciati salvando solo lo stage.",
     "title": "Stash",
     "create": "Crea stash",
     "create_title": "Salva modifiche nello stash",
@@ -400,6 +408,15 @@
     "invalid_options": "Mantieni staged e solo staged non possono essere combinati."
   },
   "tag": {
+    "name_placeholder": "v1.2.0",
+    "annotated_desc": "Salva autore, data e messaggio. Consigliata per le release.",
+    "lightweight_desc": "Solo un nome che punta al commit, senza autore né messaggio.",
+    "message_placeholder": "Cosa è cambiato in questa versione",
+    "copy_hash": "Copia hash completo",
+    "invalid_name_spaces": "Il nome non può contenere spazi.",
+    "invalid_name_chars": "Il nome non può contenere ~ ^ : ? * [ \\ né sequenze come .. o @{.",
+    "invalid_name_shape": "Il nome non può iniziare con - o ., né terminare con /, . o .lock.",
+    "shortcut_hint": "Ctrl+Invio per creare",
     "title": "Tag",
     "create": "Crea tag",
     "create_title": "Crea tag sul commit",
@@ -1141,5 +1158,25 @@
     "error_opening": "Errore durante l'apertura del terminale",
     "exited": "Terminato",
     "no_terminals_hint": "Nessun terminale aperto. Usa Apri → Apri terminale"
+  },
+  "github_profile": {
+    "open_on_github": "Apri su GitHub",
+    "public_repos": "repository pubblici",
+    "joined": "Su GitHub dal",
+    "activity": "Attività",
+    "contributions_year": "Contributi nell'ultimo anno",
+    "current_streak": "Serie attuale",
+    "longest_streak": "Serie più lunga",
+    "best_day": "Giorno più attivo",
+    "contributions_on": "contributi il",
+    "day": "giorno",
+    "days": "giorni",
+    "pinned": "Repository in evidenza",
+    "organizations": "Organizzazioni",
+    "readme_empty": "Non hai ancora un README del profilo.",
+    "readme_empty_hint": "Crea un repository pubblico con lo stesso nome del tuo utente e aggiungi un README.md. Apparirà qui e sulla tua pagina GitHub.",
+    "create_readme": "Crea repository del profilo",
+    "load_error": "Impossibile caricare il profilo GitHub.",
+    "retry": "Riprova"
   }
 }

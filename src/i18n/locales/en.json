@@ -376,6 +376,14 @@
     "saving_on_stash": "Saving local changes to Stash..."
   },
   "stash": {
+    "message_placeholder": "E.g. login screen tweaks",
+    "mode_label": "What to stash",
+    "mode_all": "All changes",
+    "mode_all_desc": "Stashes staged and unstaged changes. The working tree is left clean.",
+    "mode_keep_index_desc": "Stashes everything, but staged changes stay in the working tree.",
+    "mode_staged_only_desc": "Stashes only staged changes. Everything else stays as it is.",
+    "include_untracked_desc": "New files that were never added to Git also go into the stash.",
+    "include_untracked_unavailable": "Git can't include untracked files when stashing only staged changes.",
     "title": "Stashes",
     "create": "Create stash",
     "create_title": "Save changes to stash",
@@ -400,6 +408,15 @@
     "invalid_options": "Keep staged and staged only cannot be combined."
   },
   "tag": {
+    "name_placeholder": "v1.2.0",
+    "annotated_desc": "Stores author, date and a message. Recommended for releases.",
+    "lightweight_desc": "Just a name pointing to the commit, with no author or message.",
+    "message_placeholder": "What changed in this version",
+    "copy_hash": "Copy full hash",
+    "invalid_name_spaces": "The name can't contain spaces.",
+    "invalid_name_chars": "The name can't contain ~ ^ : ? * [ \\ or sequences like .. or @{.",
+    "invalid_name_shape": "The name can't start with - or ., or end with /, . or .lock.",
+    "shortcut_hint": "Ctrl+Enter to create",
     "title": "Tags",
     "create": "Create tag",
     "create_title": "Create tag on commit",
@@ -1141,5 +1158,25 @@
     "error_opening": "Error opening terminal",
     "exited": "Exited",
     "no_terminals_hint": "No open terminals. Use Open → Open terminal"
+  },
+  "github_profile": {
+    "open_on_github": "Open on GitHub",
+    "public_repos": "public repositories",
+    "joined": "On GitHub since",
+    "activity": "Activity",
+    "contributions_year": "Contributions in the last year",
+    "current_streak": "Current streak",
+    "longest_streak": "Longest streak",
+    "best_day": "Most active day",
+    "contributions_on": "contributions on",
+    "day": "day",
+    "days": "days",
+    "pinned": "Pinned repositories",
+    "organizations": "Organizations",
+    "readme_empty": "You don't have a profile README yet.",
+    "readme_empty_hint": "Create a public repository named after your username and add a README.md. It shows up here and on your GitHub page.",
+    "create_readme": "Create profile repository",
+    "load_error": "Couldn't load your GitHub profile.",
+    "retry": "Try again"
   }
 }

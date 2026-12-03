@@ -376,6 +376,14 @@
     "saving_on_stash": "ローカルの変更をスタッシュに保存しています..."
   },
   "stash": {
+    "message_placeholder": "例: ログイン画面の調整",
+    "mode_label": "退避する内容",
+    "mode_all": "すべての変更",
+    "mode_all_desc": "ステージ済みと未ステージの変更を退避します。ワーキングツリーはクリーンになります。",
+    "mode_keep_index_desc": "すべて退避しますが、ステージ済みの変更はワーキングツリーに残ります。",
+    "mode_staged_only_desc": "ステージ済みの変更だけを退避します。それ以外はそのままです。",
+    "include_untracked_desc": "Git にまだ追加されていない新しいファイルも退避します。",
+    "include_untracked_unavailable": "ステージ済みのみを退避する場合、Git は未追跡ファイルを含められません。",
     "title": "スタッシュ",
     "create": "スタッシュを作成",
     "create_title": "変更をスタッシュに保存",
@@ -400,6 +408,15 @@
     "invalid_options": "ステージ保持とステージのみは同時に選択できません。"
   },
   "tag": {
+    "name_placeholder": "v1.2.0",
+    "annotated_desc": "作成者、日付、メッセージを保存します。リリースにおすすめです。",
+    "lightweight_desc": "コミットを指す名前だけで、作成者やメッセージはありません。",
+    "message_placeholder": "このバージョンでの変更点",
+    "copy_hash": "完全なハッシュをコピー",
+    "invalid_name_spaces": "名前にスペースは使えません。",
+    "invalid_name_chars": "名前に ~ ^ : ? * [ \\ や .. 、@{ は使えません。",
+    "invalid_name_shape": "名前を - や . で始めたり、/、. 、.lock で終えたりできません。",
+    "shortcut_hint": "Ctrl+Enter で作成",
     "title": "タグ",
     "create": "タグを作成",
     "create_title": "コミットにタグを作成",
@@ -1141,5 +1158,25 @@
     "error_opening": "ターミナルを開く際にエラーが発生しました",
     "exited": "終了",
     "no_terminals_hint": "開いているターミナルはありません。開く → ターミナルを開く"
+  },
+  "github_profile": {
+    "open_on_github": "GitHub で開く",
+    "public_repos": "公開リポジトリ",
+    "joined": "GitHub 登録",
+    "activity": "アクティビティ",
+    "contributions_year": "過去1年間のコントリビューション",
+    "current_streak": "現在の連続日数",
+    "longest_streak": "最長連続日数",
+    "best_day": "最も活発な日",
+    "contributions_on": "件のコントリビューション：",
+    "day": "日",
+    "days": "日",
+    "pinned": "ピン留めしたリポジトリ",
+    "organizations": "Organization",
+    "readme_empty": "プロフィール README はまだありません。",
+    "readme_empty_hint": "ユーザー名と同じ名前の公開リポジトリを作成し、README.md を追加してください。ここと GitHub のページに表示されます。",
+    "create_readme": "プロフィール用リポジトリを作成",
+    "load_error": "GitHub のプロフィールを読み込めませんでした。",
+    "retry": "再試行"
   }
 }

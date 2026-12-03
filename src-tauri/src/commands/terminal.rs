@@ -53,12 +53,12 @@ pub fn open_file_manager(path: String) -> Result<(), String> {
         .map_err(|e| format!("Falha ao abrir o gerenciador de arquivos: {}", e))
 }
 
-/// Só deixa abrir links web. `open::that` repassa o valor para o SO, que
+/// Só deixa abrir links web (e `mailto:`). `open::that` repassa o valor para o SO, que
 /// também executaria caminhos locais (`C:\\...\\algo.exe`, `file://...`).
 fn ensure_web_url(url: &str) -> Result<(), String> {
     let parsed = reqwest::Url::parse(url.trim()).map_err(|_| format!("URL inválida: {}", url))?;
     match parsed.scheme() {
-        "http" | "https" => Ok(()),
+        "http" | "https" | "mailto" => Ok(()),
         scheme => Err(format!("Esquema de URL não permitido: {}", scheme)),
     }
 }
@@ -281,6 +281,7 @@ mod tests {
     #[test]
     fn only_web_urls_are_allowed() {
         assert!(ensure_web_url("https://github.com").is_ok());
+        assert!(ensure_web_url("mailto:alguem@exemplo.com").is_ok());
         assert!(ensure_web_url("file:///C:/Windows/System32/calc.exe").is_err());
         assert!(ensure_web_url("C:\\Windows\\System32\\calc.exe").is_err());
     }
