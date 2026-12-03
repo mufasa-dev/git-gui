@@ -1,9 +1,10 @@
+use crate::config;
 use crate::models::license::LicenseDetails;
 
 #[tauri::command]
 pub async fn check_license(token: String) -> Result<LicenseDetails, String> {
     let client = reqwest::Client::new();
-    let api_url = std::env::var("GO_API_URL").expect("GO_API_URL não definida");
+    let api_url = config::go_api_url()?;
     let endpoint = format!("{}/api/v1/license/check", api_url);
 
     let response = client
@@ -30,8 +31,7 @@ pub async fn check_license(token: String) -> Result<LicenseDetails, String> {
 
 #[tauri::command]
 pub async fn get_subscription_plans() -> Result<serde_json::Value, String> {
-    let api_url =
-        std::env::var("GO_API_URL").unwrap_or_else(|_| "https://sua-api.railway.app".to_string());
+    let api_url = config::go_api_url()?;
     let endpoint = format!("{}/api/v1/plans", api_url);
 
     let client = reqwest::Client::new();
@@ -50,16 +50,15 @@ pub async fn get_subscription_plans() -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 pub async fn open_checkout(user_id: String) -> Result<(), String> {
-    let checkout_id = std::env::var("POLAR_CHECKOUT_ID")
-        .map_err(|_| "Variável POLAR_CHECKOUT_ID não definida no ambiente".to_string())?;
+    let checkout_id = config::polar_checkout_id()?;
 
-    let url = format!(
-        "https://buy.polar.sh/{}?metadata[user_id]={}",
-        checkout_id.trim(),
-        user_id
-    );
+    let mut url = reqwest::Url::parse("https://buy.polar.sh/")
+        .and_then(|base| base.join(checkout_id.trim()))
+        .map_err(|e| format!("POLAR_CHECKOUT_ID inválido: {}", e))?;
+    url.query_pairs_mut()
+        .append_pair("metadata[user_id]", &user_id);
 
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())?;
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|e| e.to_string())?;
 
     Ok(())
 }

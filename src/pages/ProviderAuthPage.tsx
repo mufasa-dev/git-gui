@@ -1,7 +1,8 @@
 import { createResource, Show, createSignal, createMemo, onCleanup } from "solid-js";
+import { open } from "@tauri-apps/plugin-shell";
 import { GitProvider } from "../utils/gitProvider";
 import { getRemoteUrl } from "../services/gitService"; 
-import { githubService } from "../services/github";
+import { githubService, type GithubDeviceCode } from "../services/github";
 import { useRepoContext } from "../context/RepoContext";
 import GithubProfileCard from "../components/Remote/GithubProfileCard";
 import { azureService } from "../services/azure";
@@ -77,35 +78,39 @@ function LoginAction(props: { provider: GitProvider; repoPath?: string }) {
   const [showHelp, setShowHelp] = createSignal(false);
   const { t } = useApp();
 
-  // Fallback manual para o login do GitHub: em algumas máquinas (observado
-  // em instalações Windows) o navegador não consegue reabrir o app sozinho
-  // via protocolo "dev-brook://", então o retorno automático nunca chega e a
-  // tela fica "Aguardando autenticação..." pra sempre, mesmo já tendo
-  // autorizado no GitHub. Depois de alguns segundos oferecemos colar o link
-  // manualmente para destravar o login sem depender do SO.
-  const GITHUB_FALLBACK_DELAY_MS = 15000;
-  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-  const [showManualFallback, setShowManualFallback] = createSignal(false);
-  const [manualUrl, setManualUrl] = createSignal("");
-  const [manualError, setManualError] = createSignal<string | null>(null);
-  const [manualSubmitting, setManualSubmitting] = createSignal(false);
+  // Login do GitHub via Device Flow: mostramos o código que o usuário digita
+  // em github.com/login/device enquanto o app aguarda a autorização.
+  const [deviceCode, setDeviceCode] = createSignal<GithubDeviceCode | null>(null);
+  const [codeCopied, setCodeCopied] = createSignal(false);
+  let loginAbort: AbortController | undefined;
 
-  const clearFallbackTimer = () => {
-    if (fallbackTimer) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = undefined;
+  const resetGithubLoginUi = () => {
+    setDeviceCode(null);
+    setCodeCopied(false);
+  };
+
+  const cancelGithubLogin = () => {
+    loginAbort?.abort();
+  };
+
+  const copyDeviceCode = async () => {
+    const code = deviceCode()?.userCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      // Sem acesso à área de transferência: o código continua visível na tela.
     }
   };
 
-  const resetGithubLoginUi = () => {
-    clearFallbackTimer();
-    setShowManualFallback(false);
-    setManualUrl("");
-    setManualError(null);
-    setManualSubmitting(false);
+  const openVerificationPage = () => {
+    const url = deviceCode()?.verificationUri;
+    if (url) void open(url).catch(() => undefined);
   };
 
-  onCleanup(clearFallbackTimer);
+  onCleanup(() => loginAbort?.abort());
 
   const { refetchUser } = useRepoContext();
   const [remoteUrl] = createResource(() => props.repoPath ? getRemoteUrl(props.repoPath) : null);
@@ -141,9 +146,9 @@ function LoginAction(props: { provider: GitProvider; repoPath?: string }) {
     try {
       if (props.provider === 'github') {
         resetGithubLoginUi();
-        fallbackTimer = setTimeout(() => setShowManualFallback(true), GITHUB_FALLBACK_DELAY_MS);
-        await githubService.login();
-        resetGithubLoginUi();
+        loginAbort?.abort();
+        loginAbort = new AbortController();
+        await githubService.login({ onCode: setDeviceCode, signal: loginAbort.signal });
         refetchUser();
       } else if (props.provider === 'azure') {
         const response = await azureService.loginWithPAT(patToken().trim(), orgName().trim());
@@ -155,36 +160,16 @@ function LoginAction(props: { provider: GitProvider; repoPath?: string }) {
         }
       }
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       console.error(`Falha no login do ${props.provider}`, e);
-      setAuthError(t('provider').error_authentication);
+      setAuthError(
+        props.provider === 'github' && (e instanceof Error || typeof e === "string")
+          ? String(e instanceof Error ? e.message : e)
+          : t('provider').error_authentication
+      );
     } finally {
       setIsLogging(false);
-      clearFallbackTimer();
-    }
-  };
-
-  // Chamado quando o usuário cola manualmente o link "dev-brook://auth?..."
-  // que o navegador tentou (e não conseguiu) abrir sozinho. Resolve o login
-  // independentemente da Promise de `githubService.login()` (que, se o SO
-  // nunca encaminhar o callback, fica pendente para sempre — inofensivo,
-  // mas nunca mais resolve sozinha).
-  const handleManualSubmit = async (e: Event) => {
-    e.preventDefault();
-    const url = manualUrl().trim();
-    if (!url || manualSubmitting()) return;
-
-    setManualSubmitting(true);
-    setManualError(null);
-    try {
-      await githubService.completeLoginFromUrl(url);
-      resetGithubLoginUi();
-      setIsLogging(false);
-      refetchUser();
-    } catch (err) {
-      console.error("Falha ao concluir login manual do GitHub", err);
-      setManualError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setManualSubmitting(false);
+      if (props.provider === 'github') resetGithubLoginUi();
     }
   };
 
@@ -208,39 +193,50 @@ function LoginAction(props: { provider: GitProvider; repoPath?: string }) {
             </Show>
           </button>
 
-          {/* Fallback manual: some a partir de ~15s de espera sem retorno automático. */}
-          <Show when={isLogging() && showManualFallback()}>
-            <form onSubmit={handleManualSubmit} class="mt-3 text-left flex flex-col gap-2 border-t border-gray-200 dark:border-gray-700 pt-4">
-              <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-                Não voltou automaticamente? Em algumas instalações do Windows o navegador não
-                consegue reabrir o app sozinho. Se você já autorizou no GitHub, cole aqui o link
-                que começa com <span class="font-mono">dev-brook://auth</span> (costuma aparecer
-                na barra de endereço ou em um aviso de "não foi possível abrir o aplicativo").
-              </p>
-              <input
-                type="text"
-                placeholder="dev-brook://auth?code=..."
-                value={manualUrl()}
-                onInput={(e) => setManualUrl(e.currentTarget.value)}
-                disabled={manualSubmitting()}
-                class="w-full px-3 py-2 rounded-lg border bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all"
-              />
-              <Show when={manualError()}>
-                <span class="text-xs font-medium text-red-500 flex items-center gap-1">
-                  <i class="fa-solid fa-triangle-exclamation"></i> {manualError()}
-                </span>
-              </Show>
-              <button
-                type="submit"
-                disabled={manualSubmitting() || !manualUrl().trim()}
-                class="px-4 py-2 rounded-lg border border-blue-500 text-blue-500 hover:bg-blue-500/10 text-sm font-semibold transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                <Show when={manualSubmitting()} fallback={<span>Concluir login com este link</span>}>
-                  <i class="fa-solid fa-circle-notch animate-spin text-sm"></i>
-                  <span>Validando...</span>
-                </Show>
-              </button>
-            </form>
+          <Show when={isLogging() && deviceCode()}>
+            {(code) => (
+              <div class="mt-3 flex flex-col items-center gap-3 border-t border-gray-200 dark:border-gray-700 pt-4 text-center">
+                <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                  {t('provider').github_device_instructions}
+                </p>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-2xl font-bold tracking-[0.3em] text-gray-900 dark:text-white select-all">
+                    {code().userCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyDeviceCode}
+                    title={t('provider').copy_code}
+                    class="w-8 h-8 rounded-lg text-gray-400 hover:text-blue-500 hover:bg-blue-500/10 transition-colors"
+                  >
+                    <i class={codeCopied() ? "fa-solid fa-check text-green-500" : "fa-regular fa-copy"}></i>
+                  </button>
+                </div>
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={openVerificationPage}
+                    class="px-4 py-2 rounded-lg border border-blue-500 text-blue-500 hover:bg-blue-500/10 text-sm font-semibold transition-all"
+                  >
+                    <i class="fa-brands fa-github mr-1"></i> {t('provider').open_github}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelGithubLogin}
+                    class="px-4 py-2 rounded-lg text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 text-sm transition-all"
+                  >
+                    {t('provider').cancel_login}
+                  </button>
+                </div>
+                <span class="text-[11px] text-gray-400 font-mono">{code().verificationUri}</span>
+              </div>
+            )}
+          </Show>
+
+          <Show when={authError()}>
+            <span class="text-xs font-medium text-red-500 flex items-center gap-1">
+              <i class="fa-solid fa-triangle-exclamation"></i> {authError()}
+            </span>
           </Show>
         </>
       }>
@@ -308,4 +304,4 @@ function LoginAction(props: { provider: GitProvider; repoPath?: string }) {
       <PatHelpModal isOpen={showHelp()} onClose={() => setShowHelp(false)} />
     </div>
   );
-}
+}

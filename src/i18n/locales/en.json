@@ -836,6 +836,10 @@
     "last_update": "Last update: May 16, 2026"
   },
   "provider": {
+    "github_device_instructions": "Enter this code on the GitHub page to authorize Dev Brook:",
+    "copy_code": "Copy code",
+    "open_github": "Open GitHub",
+    "cancel_login": "Cancel",
     "azure": "Azure DevOps",
     "title_descri": "To view your profile and manage repositories, you need to authorize your account.",
     "connect_to": "Connect to",

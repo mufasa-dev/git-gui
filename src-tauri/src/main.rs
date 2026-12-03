@@ -1,10 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use dotenvy::dotenv;
 mod ai;
 mod authentication;
 mod azure;
 mod commands;
+mod config;
 mod git_hub;
 mod models;
 mod tests;
@@ -49,7 +49,11 @@ mod oauth_callback_tests {
 }
 
 fn main() {
-    dotenv().ok();
+    // Em desenvolvimento, um `.env` na pasta atual pode sobrescrever a
+    // configuração embutida no build (ver `build.rs` / `config.rs`). No app
+    // instalado não existe `.env`, e os valores embutidos são usados.
+    #[cfg(debug_assertions)]
+    dotenvy::dotenv().ok();
 
     let mut builder = tauri::Builder::default();
 
@@ -220,7 +224,8 @@ fn main() {
             commands::dashboard::get_code_churn,
             commands::dashboard::get_most_modified_files,
             commands::dashboard::get_user_most_modified_files,
-            git_hub::auth::exchange_code_for_token,
+            git_hub::auth::github_device_start,
+            git_hub::auth::github_device_poll,
             azure::auth::request_azure_device_code,
             azure::auth::get_user_avatar,
             azure::auth::fetch_azure_avatar,

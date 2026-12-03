@@ -1,14 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
-import { listen } from "@tauri-apps/api/event";
 import { load } from "@tauri-apps/plugin-store";
 import { ADD_PR_COMMENT, ADD_REACTION, APROVE_PR, DELETE_PR_COMMENT, FOLLOWERS_QUERY, FOLLOWING_QUERY, GET_FILE_CONTENT_QUERY, GET_PR_CHECKS_QUERY, GET_PR_COMMITS_QUERY, GET_PR_FILES_QUERY, GET_PR_ISSUES_QUERY, GET_PR_TIMELINE_QUERY, GET_REPOSITORY_PIPELINES_QUERY, HIDE_PR_COMMENT, MERGE_PR, PR_DESCRIPTION_QUERY, PROFILE_GRAPHQL_QUERY, REMOVE_REACTION, REPO_PULL_REQUESTS_QUERY, UPDATE_PR_ISSUES_MUTATION } from "./queries";
 import { PRValidationResult, ReviewerItem } from "../../models/PR.model";
 import { CardComment, WorkItem } from "../../models/WorkItem";
 import { UnifiedPipelineRun } from "../../models/Pipeline.model";
 
-const GITHUB_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID;
-const GITHUB_CLIENT_SECRET = import.meta.env.VITE_GITHUB_CLIENT_SECRET;
 
 async function getAuthStore() {
   return await load("auth.bin");
@@ -36,62 +33,55 @@ async function githubRequest(path: string, init: RequestInit = {}) {
   return payload;
 }
 
-type GithubAuthCallback = { code: string } | { error: string };
+// Login via Device Flow do GitHub (ver src-tauri/src/git_hub/auth.rs).
+// Não usa client_secret: o app mostra um código, o usuário digita esse código
+// em github.com/login/device e o app fica consultando até a autorização sair.
+export type GithubDeviceCode = {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+};
 
-// Valida se a URL recebida realmente é o retorno do nosso fluxo OAuth
-// (protocolo "dev-brook://auth...") e extrai o "code" (ou o erro). Retorna
-// `null` quando a URL não bate com o esquema esperado.
-function parseGithubCallbackUrl(rawUrl: string): GithubAuthCallback | null {
-  let callbackUrl: URL;
-  try {
-    callbackUrl = new URL(rawUrl);
-  } catch {
-    return null;
-  }
+type GithubDevicePoll =
+  | { status: "pending" }
+  | { status: "slowDown"; interval: number }
+  | { status: "success"; token: string };
 
-  if (callbackUrl.protocol !== "dev-brook:" || callbackUrl.hostname !== "auth") {
-    return null;
-  }
+export type GithubLoginOptions = {
+  /** Chamado assim que o GitHub devolve o código que o usuário deve digitar. */
+  onCode?: (code: GithubDeviceCode) => void;
+  /** Permite cancelar a espera (ex.: usuário clicou em "Cancelar"). */
+  signal?: AbortSignal;
+  /** Abre a página de verificação no navegador automaticamente (padrão: true). */
+  openBrowser?: boolean;
+};
 
-  const error = callbackUrl.searchParams.get("error");
-  if (error) {
-    const description = callbackUrl.searchParams.get("error_description");
-    return { error: description || `Autenticação cancelada pelo GitHub: ${error}` };
-  }
-
-  const code = callbackUrl.searchParams.get("code");
-  if (!code) {
-    return { error: "O GitHub não retornou o código de autenticação." };
-  }
-
-  return { code };
+function abortError() {
+  return new DOMException("Login cancelado.", "AbortError");
 }
 
-// Troca o "code" pelo access_token no backend (Rust) e persiste o token.
-// Usada tanto pelo fluxo automático (evento "oauth-callback") quanto pelo
-// fallback manual (completeLoginFromUrl).
-async function finishGithubLogin(callback: GithubAuthCallback): Promise<{ token: string; provider: string }> {
-  if ("error" in callback) {
-    throw new Error(callback.error);
-  }
-
-  const result = await invoke<{ token: string; provider: string }>("exchange_code_for_token", {
-    code: callback.code,
-    clientId: GITHUB_CLIENT_ID,
-    clientSecret: GITHUB_CLIENT_SECRET,
+function wait(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
 
-  const token = result.token?.trim();
-  if (!token) {
-    throw new Error("O GitHub não retornou um token de acesso.");
-  }
-
+async function saveGithubToken(token: string) {
   const store = await getAuthStore();
   await store.set("github_token", token);
   await store.save();
   tokenCache = token;
-
-  return { ...result, token };
 }
 
 export const githubService = {
@@ -113,79 +103,39 @@ export const githubService = {
     }
   },
 
-  async login() {
-    const rootUrl = "https://github.com/login/oauth/authorize";
-    const options = {
-      client_id: GITHUB_CLIENT_ID,
-      redirect_uri: "dev-brook://auth",
-      scope: "repo user",
-    };
-    const authorizationUrl = `${rootUrl}?${new URLSearchParams(options).toString()}`;
+  async login(options: GithubLoginOptions = {}): Promise<{ token: string; provider: string }> {
+    const { onCode, signal, openBrowser = true } = options;
 
-    return new Promise<{ token: string; provider: string }>((resolve, reject) => {
-      let unlisten: (() => void) | undefined;
-      let handled = false;
+    const code = await invoke<GithubDeviceCode>("github_device_start");
+    onCode?.(code);
 
-      const handleCallback = async (event: { payload: unknown }) => {
-        if (handled || typeof event.payload !== "string") return;
-
-        // parseGithubCallbackUrl devolve `null` quando a URL recebida não é
-        // o callback do nosso esquema (ex.: outro evento qualquer) — nesse
-        // caso simplesmente ignoramos e continuamos esperando.
-        const parsed = parseGithubCallbackUrl(event.payload);
-        if (!parsed) return;
-
-        handled = true;
-        try {
-          resolve(await finishGithubLogin(parsed));
-        } catch (error) {
-          reject(error);
-        } finally {
-          unlisten?.();
-        }
-      };
-
-      (async () => {
-        try {
-          unlisten = await listen("oauth-callback", handleCallback);
-          await open(authorizationUrl);
-        } catch (error) {
-          unlisten?.();
-          reject(error);
-        }
-      })();
-    });
-  },
-
-  /**
-   * Caminho manual/alternativo para concluir o login do GitHub.
-   *
-   * O fluxo normal depende do Windows/Linux reabrir o app via protocolo
-   * customizado (`dev-brook://auth?...`) e reencaminhar isso pro app já
-   * aberto (ver `main.rs`, evento "oauth-callback"). Em algumas máquinas
-   * Windows isso não acontece (protocolo não associado, política do
-   * navegador bloqueando abertura de app externo, etc.) e a tela de login
-   * fica esperando pra sempre, mesmo com a autorização já concedida no
-   * GitHub. Como alternativa, o usuário pode colar aqui a própria URL
-   * `dev-brook://auth?code=...` (o navegador costuma mostrá-la na barra de
-   * endereço ou em um aviso de "não foi possível abrir o app") para concluir
-   * a autenticação sem depender do redirecionamento automático do SO.
-   */
-  async completeLoginFromUrl(rawUrl: string) {
-    const input = rawUrl.trim();
-    // Aceita o link dev-brook://auth?code=..., qualquer link que contenha
-    // "code=" ou só o próprio código colado.
-    const codeMatch = input.match(/[?&]code=([^&#\s]+)/);
-    const parsed: GithubAuthCallback | null =
-      parseGithubCallbackUrl(input) ??
-      (codeMatch ? { code: decodeURIComponent(codeMatch[1]) } : null) ??
-      (/^[A-Za-z0-9_-]{16,}$/.test(input) ? { code: input } : null);
-    if (!parsed) {
-      throw new Error(
-        "Isso não parece um link de retorno válido do GitHub. Ele deve começar com \"dev-brook://auth\"."
-      );
+    if (openBrowser) {
+      // Se não conseguir abrir o navegador, o usuário ainda pode abrir o link
+      // mostrado na tela; não é motivo para interromper o login.
+      await open(code.verificationUri).catch(() => undefined);
     }
-    return finishGithubLogin(parsed);
+
+    const deadline = Date.now() + code.expiresIn * 1000;
+    let intervalMs = Math.max(code.interval, 1) * 1000;
+
+    while (Date.now() < deadline) {
+      await wait(intervalMs, signal);
+
+      const result = await invoke<GithubDevicePoll>("github_device_poll", {
+        deviceCode: code.deviceCode,
+      });
+
+      if (result.status === "success") {
+        const token = result.token.trim();
+        await saveGithubToken(token);
+        return { token, provider: "github" };
+      }
+      if (result.status === "slowDown") {
+        intervalMs = Math.max(result.interval * 1000, intervalMs + 5000);
+      }
+    }
+
+    throw new Error("O código expirou. Inicie o login novamente.");
   },
 
   async getCurrentUser() {

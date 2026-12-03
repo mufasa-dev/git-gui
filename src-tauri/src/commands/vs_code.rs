@@ -6,25 +6,50 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "windows")]
+fn find_vscode_cli() -> Result<std::path::PathBuf, String> {
+    use std::os::windows::process::CommandExt;
+
+    let output = Command::new("where")
+        .arg("code")
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|error| format!("Não foi possível localizar o VS Code: {}", error))?;
+
+    let candidates: Vec<std::path::PathBuf> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| std::path::PathBuf::from(line.trim()))
+        .filter(|path| path.is_file())
+        .collect();
+
+    let is_ext = |path: &std::path::Path, ext: &str| {
+        path.extension()
+            .map(|e| e.eq_ignore_ascii_case(ext))
+            .unwrap_or(false)
+    };
+
+    candidates
+        .iter()
+        .find(|path| is_ext(path.as_path(), "cmd"))
+        .or_else(|| candidates.iter().find(|path| is_ext(path.as_path(), "exe")))
+        .cloned()
+        .ok_or_else(|| "O comando `code` não foi encontrado no PATH do Windows.".to_string())
+}
+
 fn spawn_vscode(args: &[String]) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
 
-        let available = Command::new("cmd")
-            .args(["/C", "where", "code"])
-            .creation_flags(0x08000000)
-            .status()
-            .map_err(|error| format!("Não foi possível localizar o VS Code: {}", error))?;
-        if !available.success() {
-            return Err("O comando `code` não foi encontrado no PATH do Windows.".to_string());
-        }
-
-        Command::new("cmd")
-            .arg("/C")
-            .arg("code")
+        // Antes: `cmd /C code <args>`. O cmd reinterpreta a linha inteira, então
+        // um arquivo chamado `a&calc.exe.txt` executava `calc.exe`.
+        // Agora localizamos o `code.cmd` e o chamamos direto: a biblioteca
+        // padrão do Rust escapa os argumentos de arquivos .cmd/.bat com
+        // segurança (e recusa os que não consegue escapar).
+        let code = find_vscode_cli()?;
+        Command::new(code)
             .args(args)
-            .creation_flags(0x08000000)
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
             .spawn()
             .map(|_| ())
             .map_err(|error| format!("Não foi possível abrir o VS Code: {}", error))

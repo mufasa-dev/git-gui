@@ -836,6 +836,10 @@
     "last_update": "最終更新日：2026年5月16日"
   },
   "provider": {
+    "github_device_instructions": "Dev Brook を承認するには、GitHub のページでこのコードを入力してください：",
+    "copy_code": "コードをコピー",
+    "open_github": "GitHub を開く",
+    "cancel_login": "キャンセル",
     "azure": "Azure DevOps",
     "title_descri": "プロフィールを表示してリポジトリを管理するには、アカウントを認証する必要があります。",
     "connect_to": "接続先:",

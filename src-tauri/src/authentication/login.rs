@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::env;
+use crate::config;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AuthResponse {
@@ -18,8 +18,8 @@ pub struct UserProfile {
 
 #[tauri::command]
 pub async fn login_with_supabase(email: String, password: String) -> Result<AuthResponse, String> {
-    let supabase_url = env::var("SUPABASE_URL").expect("SUPABASE_URL não definida");
-    let anon_key = env::var("SUPABASE_ANON_KEY").expect("SUPABASE_ANON_KEY não definida");
+    let supabase_url = config::supabase_url()?;
+    let anon_key = config::supabase_anon_key()?;
 
     let auth_endpoint = format!("{}/auth/v1/token?grant_type=password", supabase_url);
 
@@ -67,8 +67,8 @@ pub async fn register_with_supabase(
     lang: String,
 ) -> Result<AuthResponse, String> {
     let client = reqwest::Client::new();
-    let supabase_url = env::var("SUPABASE_URL").expect("SUPABASE_URL não definida");
-    let anon_key = env::var("SUPABASE_ANON_KEY").expect("SUPABASE_ANON_KEY não definida");
+    let supabase_url = config::supabase_url()?;
+    let anon_key = config::supabase_anon_key()?;
 
     // 1. Registro no Supabase
     let auth_endpoint = format!(
@@ -127,7 +127,7 @@ pub async fn register_with_supabase(
 #[tauri::command]
 pub async fn get_my_profile(token: String) -> Result<UserProfile, String> {
     let client = reqwest::Client::new();
-    let api_url = env::var("GO_API_URL").expect("GO_API_URL não definida");
+    let api_url = config::go_api_url()?;
     let endpoint = format!("{}/api/v1/user/me", api_url);
 
     let response = client

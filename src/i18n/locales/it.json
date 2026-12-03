@@ -836,6 +836,10 @@
     "last_update": "Ultimo aggiornamento: 16 maggio 2026"
   },
   "provider": {
+    "github_device_instructions": "Inserisci questo codice nella pagina di GitHub per autorizzare Dev Brook:",
+    "copy_code": "Copia codice",
+    "open_github": "Apri GitHub",
+    "cancel_login": "Annulla",
     "azure": "Azure DevOps",
     "title_descri": "Per visualizzare il tuo profilo e gestire i repository, devi autorizzare il tuo account.",
     "connect_to": "Connetti a",
