@@ -31,6 +31,7 @@ import { openClaudeCodeTerminal } from "../../services/aiService";
 import ShellPickerDialog from "../Terminal/ShellPickerDialog";
 import { createTerminal, loadShells } from "../Terminal/terminalStore";
 import { ShellInfo } from "../../services/terminalService";
+import VulnerabilitiesModal from "../Dashboard/VulnerabilitiesModal";
 
 type Props = {
     repos: Repo[];
@@ -60,6 +61,7 @@ export default function Header(props: Props) {
     const [showCreateStash, setShowCreateStash] = createSignal(false);
     const [shellOptions, setShellOptions] = createSignal<ShellInfo[]>([]);
     const [showShellPicker, setShowShellPicker] = createSignal(false);
+    const [showVulnerabilities, setShowVulnerabilities] = createSignal(false);
     const [modalInfo, setModalInfo] = createSignal<{
       repoPath: string;
       branch: string;
@@ -411,6 +413,13 @@ export default function Header(props: Props) {
               />
             </Show>
 
+            <Show when={props.activePage === "dashboard"}>
+              <Button class="top-btn" onClick={() => setShowVulnerabilities(true)}>
+                <i class="fa-solid fa-shield-halved inline text-xl h-6 leading-6 text-gray-500 dark:text-gray-300"></i>
+                <small>{t('vulnerabilities').check}</small>
+              </Button>
+            </Show>
+
             <DropdownButton
               label={t('common').open}
               class="ml-auto"
@@ -455,6 +464,12 @@ export default function Header(props: Props) {
             shells={shellOptions()}
             onPick={shell => void startTerminal(shell)}
             onClose={() => setShowShellPicker(false)}
+          />
+
+          <VulnerabilitiesModal
+            open={showVulnerabilities()}
+            repoPath={props.active}
+            onClose={() => setShowVulnerabilities(false)}
           />
 
           <CreateStashModal

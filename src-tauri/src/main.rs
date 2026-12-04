@@ -227,6 +227,7 @@ fn main() {
             commands::dashboard::get_code_churn,
             commands::dashboard::get_most_modified_files,
             commands::dashboard::get_user_most_modified_files,
+            commands::vulnerability::check_vulnerabilities,
             git_hub::auth::github_device_start,
             git_hub::auth::github_device_poll,
             azure::auth::request_azure_device_code,

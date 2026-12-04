@@ -13,3 +13,4 @@ pub mod stash;
 pub mod tag;
 pub mod terminal;
 pub mod vs_code;
+pub mod vulnerability;
