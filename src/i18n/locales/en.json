@@ -444,6 +444,7 @@
     "tagger": "Author"
   },
   "file": {
+    "editor_shortcuts": "Ctrl+S save · Ctrl+F find · Ctrl+H replace",
     "edit": "Edit",
     "edit_hint": "Edit the local copy of this file",
     "editing_local_copy": "Editing the local copy",
@@ -1071,6 +1072,21 @@
     "more": "More"
   },
   "editor": {
+    "find_placeholder": "Find",
+    "replace_placeholder": "Replace",
+    "find_match_case": "Match case",
+    "find_whole_word": "Match whole word",
+    "find_regex": "Use regular expression",
+    "find_previous": "Previous match (Shift+Enter)",
+    "find_next": "Next match (Enter)",
+    "find_close": "Close (Esc)",
+    "find_toggle_replace": "Toggle replace (Ctrl+H)",
+    "find_of": "of",
+    "find_no_results": "No results",
+    "find_invalid_regex": "Invalid regex",
+    "replace_one": "Replace (Enter)",
+    "replace_all": "Replace all (Ctrl+Alt+Enter)",
+    "replace_all_short": "All",
     "edit": "Edit",
     "cannot_edit": "This file can't be edited here",
     "save": "Save",

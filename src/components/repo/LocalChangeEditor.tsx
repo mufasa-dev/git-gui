@@ -512,6 +512,7 @@ export default function LocalChangeEditor(props: Props) {
           <Show when={mode() === "hunks"} fallback={
             <CodeEditor
               fill
+              findReplace
               class="min-h-[200px] rounded-md border border-blue-300 dark:border-blue-900/60"
               value={fullText()}
               fileName={props.file}

@@ -444,6 +444,7 @@
     "tagger": "Autor"
   },
   "file": {
+    "editor_shortcuts": "Ctrl+S salvar · Ctrl+F buscar · Ctrl+H substituir",
     "edit": "Editar",
     "edit_hint": "Editar a cópia local deste arquivo",
     "editing_local_copy": "Editando a cópia local",
@@ -1071,6 +1072,21 @@
     "more": "Mais"
   },
   "editor": {
+    "find_placeholder": "Buscar",
+    "replace_placeholder": "Substituir",
+    "find_match_case": "Diferenciar maiúsculas/minúsculas",
+    "find_whole_word": "Palavra inteira",
+    "find_regex": "Usar expressão regular",
+    "find_previous": "Resultado anterior (Shift+Enter)",
+    "find_next": "Próximo resultado (Enter)",
+    "find_close": "Fechar (Esc)",
+    "find_toggle_replace": "Mostrar/ocultar substituir (Ctrl+H)",
+    "find_of": "de",
+    "find_no_results": "Sem resultados",
+    "find_invalid_regex": "Regex inválida",
+    "replace_one": "Substituir (Enter)",
+    "replace_all": "Substituir tudo (Ctrl+Alt+Enter)",
+    "replace_all_short": "Tudo",
     "edit": "Editar",
     "cannot_edit": "Este arquivo não pode ser editado aqui",
     "save": "Salvar",

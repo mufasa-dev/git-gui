@@ -12,6 +12,7 @@ import { openVsCode } from "../../services/openService";
 import { notify } from "../../utils/notifications";
 import { FileEditPanel } from "./FileEditPanel";
 import { BranchComparePanel } from "./BranchComparePanel";
+import vsCodeIcon from "../../assets/vscode.png";
 
 /** Item da pasta. `commitLoaded` fica false enquanto o último commit ainda está chegando. */
 export type DirectoryEntry = Omit<FileEntry, "lastCommit"> & {
@@ -127,8 +128,9 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
             <Show when={canEdit() && !props.isEditing}>
-              <button class={toolbarButton} onClick={() => { props.setIsComparing(false); props.setIsEditing(true); }} title={props.t('file').edit_hint}>
-                <i class="fa-solid fa-pen"></i><span>{props.t('file').edit}</span>
+              <button class={toolbarButton} onClick={() => { props.setIsComparing(false); props.setIsEditing(true); }}
+                title={props.t('file').edit_hint} aria-label={props.t('file').edit_hint}>
+                <i class="fa-solid fa-pen"></i>
               </button>
             </Show>
             <Show when={canCompare() && !props.isComparing}>
@@ -138,7 +140,7 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
             </Show>
             <Show when={showFileView() && !props.isEditing}>
               <button class={toolbarButton} title={props.t('file').open_in_vscode} aria-label={props.t('file').open_in_vscode} onClick={handleOpenInVsCode}>
-                <i class="fa-solid fa-code"></i>
+                <img src={vsCodeIcon} class="h-4 w-4" alt="VS Code" />
               </button>
               <Show when={isTextFile() && props.fileContent}>
                 <button class={toolbarButton} title={props.t('file').copy_code} aria-label={props.t('file').copy_code} onClick={handleCopyCode}>

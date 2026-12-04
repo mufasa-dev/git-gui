@@ -94,7 +94,7 @@ export function FileEditPanel(props: Props) {
           </span>
         </Show>
         <div class="ml-auto flex items-center gap-2">
-          <span class="hidden md:inline text-xs text-gray-400">{props.t("file").save_shortcut}</span>
+          <span class="hidden md:inline text-xs text-gray-400">{props.t("file").editor_shortcuts}</span>
           <Show when={dirty()}>
             <button
               type="button"
@@ -151,7 +151,7 @@ export function FileEditPanel(props: Props) {
           }
         >
           <div class="h-[calc(100vh-330px)] min-h-[280px]">
-            <CodeEditor value={value()} fileName={props.filePath} onInput={updateValue} fill />
+            <CodeEditor value={value()} fileName={props.filePath} onInput={updateValue} fill findReplace />
           </div>
         </Show>
       </Show>

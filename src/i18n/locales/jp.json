@@ -444,6 +444,7 @@
     "tagger": "作成者"
   },
   "file": {
+    "editor_shortcuts": "Ctrl+S 保存 · Ctrl+F 検索 · Ctrl+H 置換",
     "edit": "編集",
     "edit_hint": "このファイルのローカルコピーを編集",
     "editing_local_copy": "ローカルコピーを編集中",
@@ -1071,6 +1072,21 @@
     "more": "多い"
   },
   "editor": {
+    "find_placeholder": "検索",
+    "replace_placeholder": "置換",
+    "find_match_case": "大文字と小文字を区別",
+    "find_whole_word": "単語単位で検索",
+    "find_regex": "正規表現を使用",
+    "find_previous": "前の一致 (Shift+Enter)",
+    "find_next": "次の一致 (Enter)",
+    "find_close": "閉じる (Esc)",
+    "find_toggle_replace": "置換の表示切替 (Ctrl+H)",
+    "find_of": "/",
+    "find_no_results": "結果なし",
+    "find_invalid_regex": "無効な正規表現",
+    "replace_one": "置換 (Enter)",
+    "replace_all": "すべて置換 (Ctrl+Alt+Enter)",
+    "replace_all_short": "すべて",
     "edit": "編集",
     "cannot_edit": "このファイルはここでは編集できません",
     "save": "保存",

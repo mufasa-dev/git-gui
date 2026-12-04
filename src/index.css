@@ -647,3 +647,19 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .contrib-field-week > span { animation: none; }
 }
+
+/* ── Buscar/substituir no editor ─────────────────────────────────────────── */
+.code-editor-matches {
+  color: transparent;
+}
+.code-editor-matches mark {
+  color: transparent;
+  border-radius: 2px;
+}
+.code-editor-matches .code-find-match {
+  background: rgb(234 179 8 / 0.32);
+}
+.code-editor-matches .code-find-current {
+  background: rgb(249 115 22 / 0.55);
+  box-shadow: 0 0 0 1px rgb(249 115 22 / 0.9);
+}
