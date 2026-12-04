@@ -221,6 +221,7 @@
     "disconnecting": "Disconnecting..."
   },
   "git": {
+    "publish": "Publish",
     "commit": "Commit",
     "push": "Push",
     "branch": "Branch",
@@ -1273,5 +1274,18 @@
     "kind_unsound": "unsound",
     "kind_yanked": "yanked",
     "kind_notice": "notice"
+  },
+  "publish": {
+    "title": "Branch not published yet",
+    "message_before": "The branch",
+    "message_after": "doesn't exist on the remote yet, so a pull request can't be created from it.",
+    "hint": "Publishing pushes the branch and its commits to the remote (git push -u) and then continues to the pull request.",
+    "no_remote": "This repository has no remote configured, so it can't be published.",
+    "publish_and_continue": "Publish and continue",
+    "publishing": "Publishing...",
+    "published_title": "Branch published",
+    "published_message": "The branch {{branch}} now exists on the remote.",
+    "error_title": "Couldn't publish",
+    "button_hint": "This branch doesn't exist on the remote yet. Publishing pushes the branch and its commits."
   }
 }

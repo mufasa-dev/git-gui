@@ -16,6 +16,7 @@ import defaultAvatarImg from "../assets/default_avatar.png";
 import { azureService } from "../services/azure";
 import { getProviderFromUrl } from "../utils/gitProvider";
 import { closeTerminalsForRepo, terminalsForRepo } from "../components/Terminal/terminalStore";
+import { PublishBranchModal } from "../components/branch/PublishBranchModal";
 const TerminalPage = lazy(() => import("../components/Terminal/TerminalPage"));
 const FilesList = lazy(() => import("./FilesList"));
 const Dashboard = lazy(() => import("./Dashboard"));
@@ -647,6 +648,7 @@ export default function RepoTabsPage() {
         {/* Abas + conteúdo */}
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <TabBar repos={repos()} active={active()} onChangeActive={setActive} onClose={closeRepo} onReorder={reorderRepo} />
+          <PublishBranchModal />
 
           <Header
             repos={repos()}

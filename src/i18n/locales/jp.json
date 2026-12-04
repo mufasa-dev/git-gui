@@ -221,6 +221,7 @@
     "disconnecting": "切断中..."
   },
   "git": {
+    "publish": "公開",
     "commit": "コミット",
     "push": "プッシュ",
     "branch": "ブランチ",
@@ -1273,5 +1274,18 @@
     "kind_unsound": "unsound",
     "kind_yanked": "yanked",
     "kind_notice": "通知"
+  },
+  "publish": {
+    "title": "ブランチがまだ公開されていません",
+    "message_before": "ブランチ",
+    "message_after": "はまだリモートに存在しないため、このブランチからプルリクエストを作成できません。",
+    "hint": "公開すると、ブランチとそのコミットをリモートに送信し (git push -u)、そのままプルリクエストに進みます。",
+    "no_remote": "このリポジトリにはリモートが設定されていないため、公開できません。",
+    "publish_and_continue": "公開して続行",
+    "publishing": "公開中...",
+    "published_title": "ブランチを公開しました",
+    "published_message": "ブランチ {{branch}} がリモートに作成されました。",
+    "error_title": "公開に失敗しました",
+    "button_hint": "このブランチはまだリモートに存在しません。公開するとブランチとコミットが送信されます。"
   }
 }

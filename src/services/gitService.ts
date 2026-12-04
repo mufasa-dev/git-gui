@@ -675,3 +675,14 @@ export async function cherryPick(repoPath: string, hash: string, options: Cherry
 export async function cherryPickAbort(repoPath: string): Promise<void> {
   await invoke("cherry_pick_abort", { repoPath });
 }
+
+export type BranchPublishState = {
+  /** A branch já existe no remoto (dá para abrir PR a partir dela). */
+  published: boolean;
+  hasRemote: boolean;
+  remoteBranch: string | null;
+};
+
+export async function getBranchPublishState(repoPath: string, branch: string): Promise<BranchPublishState> {
+  return await invoke<BranchPublishState>("get_branch_publish_state", { repoPath, branch });
+}

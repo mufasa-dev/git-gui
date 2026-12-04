@@ -77,9 +77,38 @@ fn snapshot_change(repo_path: &Path, relative_path: &Path, status: Status, stage
     })
 }
 
+/// Limite da contagem de commits ainda não publicados (evita percorrer o
+/// histórico inteiro num repositório grande que nunca foi enviado).
+const UNPUBLISHED_COUNT_LIMIT: usize = 999;
+
+/// Commits de `local` que não estão em nenhuma branch remota conhecida:
+/// é o que um "Publicar" (git push -u) enviaria.
+fn count_unpublished(repository: &Repository, local: git2::Oid) -> usize {
+    if repository.remotes().map(|remotes| remotes.is_empty()).unwrap_or(true) {
+        return 0;
+    }
+    let Ok(mut walk) = repository.revwalk() else { return 0 };
+    if walk.push(local).is_err() {
+        return 0;
+    }
+    if let Ok(references) = repository.references_glob("refs/remotes/*") {
+        for reference in references.flatten() {
+            if let Some(target) = reference.target() {
+                let _ = walk.hide(target);
+            }
+        }
+    }
+    walk.take(UNPUBLISHED_COUNT_LIMIT).count()
+}
+
 fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, String> {
     let repository = Repository::open(repo_path).map_err(|error| error.to_string())?;
     let mut branches = Vec::new();
+    let head_branch = repository
+        .head()
+        .ok()
+        .filter(|head| head.is_branch())
+        .and_then(|head| head.shorthand().map(str::to_string));
 
     for branch_result in repository.branches(Some(BranchType::Local)).map_err(|error| error.to_string())? {
         let (branch, _) = branch_result.map_err(|error| error.to_string())?;
@@ -89,6 +118,10 @@ fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, S
         let upstream_target = upstream.as_ref().and_then(|value| value.get().target());
         let (ahead, behind) = match (local_target, upstream_target) {
             (Some(local), Some(remote)) => repository.graph_ahead_behind(local, remote).unwrap_or((0, 0)),
+            // Branch atual ainda não publicada: "ahead" = commits que o Publicar vai enviar.
+            (Some(local), None) if upstream.is_none() && head_branch.as_deref() == Some(name) => {
+                (count_unpublished(&repository, local), 0)
+            }
             _ => (0, 0),
         };
 
@@ -490,4 +523,54 @@ pub async fn clone_repo(url: String, target_path: String) -> Result<String, Stri
     }
 
     Ok(target_path)
+}
+
+#[cfg(test)]
+mod unpublished_tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let output = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+    }
+
+    #[test]
+    fn counts_commits_to_publish_on_new_branch() {
+        let base = std::env::temp_dir().join(format!("devbrook-unpublished-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let remote = base.join("remote.git");
+        let local = base.join("local");
+        git(&base, &["init", "-q", "--bare", remote.to_str().unwrap()]);
+        git(&base, &["clone", "-q", remote.to_str().unwrap(), local.to_str().unwrap()]);
+        git(&local, &["config", "user.email", "t@t"]);
+        git(&local, &["config", "user.name", "T"]);
+        git(&local, &["checkout", "-qb", "main"]);
+        std::fs::write(local.join("a.txt"), "a").unwrap();
+        git(&local, &["add", "."]);
+        git(&local, &["commit", "-qm", "a"]);
+        git(&local, &["push", "-qu", "origin", "main"]);
+        git(&local, &["checkout", "-qb", "feature/nova"]);
+        for name in ["b", "c"] {
+            std::fs::write(local.join(name), name).unwrap();
+            git(&local, &["add", "."]);
+            git(&local, &["commit", "-qm", name]);
+        }
+
+        let snapshot = repository_snapshot_from_git(local.to_str().unwrap()).unwrap();
+        let feature = snapshot.branches.iter().find(|b| b["name"] == "feature/nova").unwrap();
+        assert_eq!(feature["hasUpstream"], false);
+        assert_eq!(feature["ahead"], 2);
+        let main = snapshot.branches.iter().find(|b| b["name"] == "main").unwrap();
+        assert_eq!(main["hasUpstream"], true);
+        assert_eq!(main["ahead"], 0);
+
+        git(&local, &["push", "-qu", "origin", "feature/nova"]);
+        let snapshot = repository_snapshot_from_git(local.to_str().unwrap()).unwrap();
+        let feature = snapshot.branches.iter().find(|b| b["name"] == "feature/nova").unwrap();
+        assert_eq!(feature["hasUpstream"], true);
+        assert_eq!(feature["ahead"], 0);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

@@ -115,10 +115,19 @@ export default function Header(props: Props) {
         }
     }
 
+    /** Branch atual do repositório ativo (com ahead/behind/hasUpstream). */
+    const activeBranchInfo = () => {
+      const repo = currentActiveRepo();
+      return repo?.branches.find(b => b.name === repo?.activeBranch);
+    };
+    /** Branch nova, ainda sem upstream: o botão vira "Publicar" (git push -u). */
+    const isUnpublished = () => activeBranchInfo()?.hasUpstream === false;
+
     const doPush = async (forceWithLease: boolean = false) => {
       const repoPath = props.active;
       if (!repoPath) return;
       let branch = "";
+      const publishing = isUnpublished();
       props.setRepoBusy?.(repoPath, true);
       setPushing(true);
       showLoading(t("loading").pushing);
@@ -134,7 +143,11 @@ export default function Header(props: Props) {
 
         await pushRepo(repoPath, "origin", branch, tokenToSend, provider(), forceWithLease);
         
-        notify.success('Git Push', forceWithLease ? t('push').forced_success : `Push realizado com sucesso!`);
+        if (publishing) {
+          notify.success(t('publish').published_title, t('publish').published_message.replace('{{branch}}', branch));
+        } else {
+          notify.success('Git Push', forceWithLease ? t('push').forced_success : `Push realizado com sucesso!`);
+        }
         await props.refreshBranches(repoPath);
       } catch (err) {
         if (!forceWithLease && branch && isPushRejected(err)) {
@@ -373,12 +386,14 @@ export default function Header(props: Props) {
                     : null;
                 })()}
               </Button>
-              <Button class="top-btn relative" onClick={async () => { await doPush()}} disabled={disabledButton()}>
+              <Button class="top-btn relative" onClick={async () => { await doPush()}} disabled={disabledButton()}
+                title={isUnpublished() ? t('publish').button_hint : undefined}>
                 <img src={pushIcon} class="inline h-6" />
-                <small>{pushing() ? " Enviando..." : " " + t('git').push}</small>
+                <small>{pushing()
+                  ? " " + (isUnpublished() ? t('publish').publishing : "Enviando...")
+                  : " " + (isUnpublished() ? t('git').publish : t('git').push)}</small>
                 {props.active && (() => {
-                  const repo = props.repos.find(r => r.path === props.active);
-                  const branch = repo?.branches.find(b => b.name === repo?.activeBranch);
+                  const branch = activeBranchInfo();
                   return branch && branch.ahead > 0
                     ? <span class="text-green-700 dark:text-green-200 font-bold rounded-full ml-1 absolute px-2 left-0">
                       {branch.ahead}

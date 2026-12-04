@@ -19,6 +19,7 @@ import TagList from "./TagList";
 import CreateTagModal from "./CreateTagModal";
 import { CherryPickModal, CommitActionTarget } from "../commits/CommitActionModals";
 import NewBranchModal from "../branch/NewBranchModal";
+import { ensureBranchPublished } from "../branch/PublishBranchModal";
 
 type Props = {
   repo: Repo;
@@ -155,12 +156,21 @@ export default function RepoView(props: Props) {
   }
   
   async function openPullRequestUrl(branch: string) {
-    if (props.isLogged) {
-      setprSelectedBranch(branch);
-      setIsCreateDialogOpen(true);
-    } else {
-      await openPullRequestRemote(props.repo.path, branch)
-    }
+    // Sem a branch no remoto, o Azure/GitHub não consegue abrir o PR: avisa e oferece publicar antes.
+    await ensureBranchPublished({
+      repoPath: props.repo.path,
+      branch,
+      provider: props.provider,
+      refreshBranches: props.refreshBranches,
+      onReady: async () => {
+        if (props.isLogged) {
+          setprSelectedBranch(branch);
+          setIsCreateDialogOpen(true);
+        } else {
+          await openPullRequestRemote(props.repo.path, branch);
+        }
+      },
+    });
   }
 
   const repoOwner = createMemo(() => {

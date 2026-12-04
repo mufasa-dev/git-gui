@@ -299,7 +299,7 @@ pub async fn get_branch_status(repo_path: String) -> Result<Vec<serde_json::Valu
     let output = git_command_async(&repo_path)
         .args([
             "for-each-ref",
-            "--format=%(refname:short)|%(upstream:track)",
+            "--format=%(refname:short)|%(upstream:track)|%(upstream)",
             "refs/heads/",
         ])
         .output()
@@ -320,7 +320,9 @@ pub async fn get_branch_status(repo_path: String) -> Result<Vec<serde_json::Valu
 
         let mut ahead = 0;
         let mut behind = 0;
-        let has_upstream = !track.is_empty();
+        // `%(upstream:track)` fica vazio também quando a branch está em dia;
+        // quem diz se existe upstream é `%(upstream)`.
+        let has_upstream = parts.get(2).map(|upstream| !upstream.trim().is_empty()).unwrap_or(!track.is_empty());
 
         if has_upstream {
             for segment in track.trim_matches(|c| c == '[' || c == ']').split(',') {
@@ -735,5 +737,122 @@ mod tests {
 
         assert!(is_minified_text(minified.as_bytes()));
         assert!(!is_minified_text(normal.as_bytes()));
+    }
+}
+
+/// Se a branch já existe no remoto (dá para abrir um pull request a partir dela).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchPublishState {
+    pub published: bool,
+    pub has_remote: bool,
+    /// Branch remota correspondente (ex.: "origin/feature-x"), se houver.
+    pub remote_branch: Option<String>,
+}
+
+async fn git_ok(repo_path: &str, args: &[&str]) -> bool {
+    git_command_async(repo_path)
+        .args(args)
+        .output()
+        .await
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+async fn git_out(repo_path: &str, args: &[&str]) -> Option<String> {
+    let output = git_command_async(repo_path).args(args).output().await.ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+#[tauri::command]
+pub async fn get_branch_publish_state(repo_path: String, branch: String) -> Result<BranchPublishState, String> {
+    let branch = branch.trim().to_string();
+    if branch.is_empty() || branch.starts_with('-') {
+        return Err(format!("Branch inválida: {}", branch));
+    }
+
+    let has_remote = git_out(&repo_path, &["remote"]).await.is_some();
+    let remote_ref_exists = |name: String| {
+        let repo_path = repo_path.clone();
+        async move { git_ok(&repo_path, &["show-ref", "--verify", "--quiet", &format!("refs/remotes/{}", name)]).await }
+    };
+
+    // Já é uma branch remota (ex.: clicou em "origin/feature").
+    if remote_ref_exists(branch.clone()).await {
+        return Ok(BranchPublishState { published: true, has_remote, remote_branch: Some(branch) });
+    }
+
+    // Upstream configurado e ainda existente no remoto (um upstream "gone" não conta).
+    let upstream_spec = format!("refs/heads/{}@{{upstream}}", branch);
+    if let Some(upstream) = git_out(&repo_path, &["rev-parse", "--abbrev-ref", &upstream_spec]).await {
+        if remote_ref_exists(upstream.clone()).await {
+            return Ok(BranchPublishState { published: true, has_remote, remote_branch: Some(upstream) });
+        }
+    }
+
+    // Existe no origin mesmo sem tracking configurado.
+    let origin_branch = format!("origin/{}", branch);
+    if remote_ref_exists(origin_branch.clone()).await {
+        return Ok(BranchPublishState { published: true, has_remote, remote_branch: Some(origin_branch) });
+    }
+
+    Ok(BranchPublishState { published: false, has_remote, remote_branch: None })
+}
+
+#[cfg(test)]
+mod publish_state_tests {
+    use super::*;
+    use std::process::Command;
+
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let output = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+    }
+
+    #[test]
+    fn detects_published_and_unpublished_branches() {
+        let base = std::env::temp_dir().join(format!("devbrook-publish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let remote = base.join("remote.git");
+        let local = base.join("local");
+        std::fs::create_dir_all(&base).unwrap();
+        git(&base, &["init", "-q", "--bare", remote.to_str().unwrap()]);
+        git(&base, &["clone", "-q", remote.to_str().unwrap(), local.to_str().unwrap()]);
+        git(&local, &["config", "user.email", "t@t"]);
+        git(&local, &["config", "user.name", "T"]);
+        git(&local, &["checkout", "-qb", "main"]);
+        std::fs::write(local.join("a.txt"), "a").unwrap();
+        git(&local, &["add", "."]);
+        git(&local, &["commit", "-qm", "a"]);
+        git(&local, &["push", "-qu", "origin", "main"]);
+        git(&local, &["checkout", "-qb", "feature/nova"]);
+        std::fs::write(local.join("b.txt"), "b").unwrap();
+        git(&local, &["add", "."]);
+        git(&local, &["commit", "-qm", "b"]);
+
+        let path = local.to_string_lossy().to_string();
+        let run = |branch: &str| tauri::async_runtime::block_on(get_branch_publish_state(path.clone(), branch.to_string())).unwrap();
+
+        let main = run("main");
+        assert!(main.published && main.has_remote);
+        assert_eq!(main.remote_branch.as_deref(), Some("origin/main"));
+        let feature = run("feature/nova");
+        assert!(!feature.published && feature.has_remote);
+        assert!(run("origin/main").published);
+        assert!(tauri::async_runtime::block_on(get_branch_publish_state(path.clone(), "--x".into())).is_err());
+
+        git(&local, &["push", "-qu", "origin", "feature/nova"]);
+        assert!(run("feature/nova").published);
+
+        // get_branch_status: branch em dia continua com upstream
+        let status = tauri::async_runtime::block_on(get_branch_status(path.clone())).unwrap();
+        let main_status = status.iter().find(|b| b["name"] == "main").unwrap();
+        assert_eq!(main_status["hasUpstream"], true);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

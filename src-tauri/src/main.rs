@@ -126,6 +126,7 @@ fn main() {
             commands::repo::open_repo,
             commands::repo::get_repository_snapshot,
             commands::branch::list_branches,
+            commands::branch::get_branch_publish_state,
             commands::branch::list_remote_branches,
             commands::branch::get_branch_status,
             commands::branch::get_current_branch,

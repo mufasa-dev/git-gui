@@ -10,6 +10,9 @@ import { GitProvider, parseRemoteRepository } from "../../utils/gitProvider";
 import { azureService } from "../../services/azure";
 import AuthenticatedAvatar from "./AuthenticatedAvatar";
 import CreatePRDialog from "./CreatePRDialog";
+import { ensureBranchPublished } from "../branch/PublishBranchModal";
+import RepoContext from "../../context/RepoContext";
+import { useContext } from "solid-js";
 
 export default function PullRequestsPage(props: { repo: Repo, branch?: string, provider: GitProvider, remoteUrl: string, onMergeSuccess?: (prNumber: number) => void }) {
   const [filter, setFilter] = createSignal("OPEN");
@@ -17,6 +20,23 @@ export default function PullRequestsPage(props: { repo: Repo, branch?: string, p
   const [selectedPR, setSelectedPR] = createSignal<any>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = createSignal(false);
   const { t, locale } = useApp();
+  const repoContext = useContext(RepoContext);
+
+  /** Antes de abrir o modal de PR, a branch atual precisa existir no remoto. */
+  const openCreateDialog = () => {
+    const branch = props.branch || props.repo.activeBranch;
+    if (!branch) {
+      setIsCreateDialogOpen(true);
+      return;
+    }
+    void ensureBranchPublished({
+      repoPath: props.repo.path,
+      branch,
+      provider: props.provider,
+      refreshBranches: repoContext?.refreshBranches,
+      onReady: () => { setIsCreateDialogOpen(true); },
+    });
+  };
 
   // Resize logic
   const [sidebarWidth, setSidebarWidth] = createSignal(350);
@@ -144,7 +164,7 @@ export default function PullRequestsPage(props: { repo: Repo, branch?: string, p
             {/* 🎯 BOTÃO CONDICIONAL: Aparece apenas se estiver na aba ativo ("OPEN") */}
             <Show when={filter() === "OPEN"}>
               <button
-                onClick={() => setIsCreateDialogOpen(true)}
+                onClick={openCreateDialog}
                 class="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
                 <i class="fa-solid fa-plus text-[10px]"></i>

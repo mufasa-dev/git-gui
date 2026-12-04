@@ -2,6 +2,8 @@ export type Branch = {
   name: string;
   ahead: number;
   behind: number;
+  /** false quando a branch ainda não foi publicada (não tem upstream). */
+  hasUpstream?: boolean;
 };
 
 export type BranchFileContentResponse = {

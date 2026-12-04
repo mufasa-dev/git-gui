@@ -221,6 +221,7 @@
     "disconnecting": "Desconectando..."
   },
   "git": {
+    "publish": "Publicar",
     "commit": "Commit",
     "push": "Push",
     "branch": "Branch",
@@ -1273,5 +1274,18 @@
     "kind_unsound": "unsound",
     "kind_yanked": "yanked",
     "kind_notice": "aviso"
+  },
+  "publish": {
+    "title": "Branch ainda não publicada",
+    "message_before": "A branch",
+    "message_after": "ainda não existe no remoto, então o pull request não pode ser criado a partir dela.",
+    "hint": "Publicar envia a branch e os commits dela para o remoto (git push -u) e depois continua para o pull request.",
+    "no_remote": "Este repositório não tem um remoto configurado, então não é possível publicar.",
+    "publish_and_continue": "Publicar e continuar",
+    "publishing": "Publicando...",
+    "published_title": "Branch publicada",
+    "published_message": "A branch {{branch}} agora existe no remoto.",
+    "error_title": "Erro ao publicar",
+    "button_hint": "Esta branch ainda não existe no remoto. Publicar envia a branch e os commits dela."
   }
 }
