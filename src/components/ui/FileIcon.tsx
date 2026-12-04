@@ -66,6 +66,7 @@ import androidIcon from "../../assets/android.png";
 import dockerIcon from "../../assets/docker.png";
 import jenkinsIcon from "../../assets/jenkins.png";
 import blenderIcon from "../../assets/blender.png";
+import robotIcon from "../../assets/robot.png"
 import excelIcon from "../../assets/excel.png";
 import musicIcon from "../../assets/music.png";
 import videoIcon from "../../assets/video.png";
@@ -187,6 +188,7 @@ export default function FileIcon(props: FileIconProps) {
       webp: imageIcon,
       tif: imageIcon,
       tiff: imageIcon,
+      resource: imageIcon,
       svg: svgIcon,
       cs: cSharpIcon,
       cshtml: cSharpIcon,
@@ -320,6 +322,7 @@ export default function FileIcon(props: FileIconProps) {
       rxdata: databaseIcon,
       rpgproject: rpgMakerIcon,
       rmpro: rpgMakerIcon,
+      robot: robotIcon,
       xlsx: excelIcon,
       xls: excelIcon,
       zip: packageIcon,

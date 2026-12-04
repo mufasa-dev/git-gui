@@ -211,6 +211,7 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   coffee: "Coffee",
   lua: "Lua",
   julia: "Julia",
+  robot: "Robot",
   ttf: "Font",
   woff: "Font",
   woff2: "Font",
@@ -355,6 +356,7 @@ export const GROUP_COLORS: Record<string, string> = {
   "Svelte": "#ff3e00",
   "Vue": "#2c3e50",
   "Astro": "#ff5a03",
+  "Robot": "#00C0B5",
   "MakeFile": "#427819",
   "Dart": "#4fb6f2",
   "Swift": "#e84d31",
@@ -384,7 +386,7 @@ export const GROUP_COLORS: Record<string, string> = {
 // --- LISTA NEGRA: Extensões que NÃO devem aparecer no gráfico ---
 export const IGNORED_EXTENSIONS = [
   // Imagens
-  'png', 'icns', 'bmp', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'glb', 'art', 'tpl',
+  'png', 'icns', 'bmp', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'glb', 'art', 'tpl', 'resource',
   // Binários e outros
   'exe', 'dll', 'so', 'lock', 'bin', 'ttf', 'woff', 'woff2', 'mp4', "mp3", 'avi', 'mov', 'zip', 'log', 'map', 'brotli', 'br', 'mem',
   'pdf', 'docx', 'xlsx', 'DS_Store',  'yml', 'yaml', 'env', 'env.local', 'env.development', 'env.production',
