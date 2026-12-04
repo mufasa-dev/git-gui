@@ -32,7 +32,17 @@ const ECOSYSTEM_NAMES: Record<string, string> = {
 };
 
 /** Rótulo curto do gerenciador de pacotes, usado na lista quando há mais de um. */
-const ECOSYSTEM_TAG: Record<string, string> = { node: "npm", dotnet: "NuGet", rust: "crates.io" };
+const ECOSYSTEM_TAG: Record<string, string> = {
+  node: "npm",
+  dotnet: "NuGet",
+  rust: "crates.io",
+  ruby: "RubyGems",
+  python: "PyPI",
+  go: "Go",
+};
+
+/** Ecossistemas cuja severidade vem do OSV (a ferramenta não informa). */
+const OSV_SEVERITY_ECOSYSTEMS = ["python", "go"];
 
 const ecosystemName = (id?: string | null) => (id ? ECOSYSTEM_NAMES[id] ?? id : "");
 
@@ -141,12 +151,20 @@ export default function VulnerabilitiesModal(props: Props) {
     switch (r.status) {
       case "tool_missing":
         return { ...base, icon: "fa-solid fa-screwdriver-wrench", title: tv().tool_missing_title,
-          text: r.ecosystem === "dotnet" ? tv().tool_missing_dotnet
-            : r.ecosystem === "rust" ? tv().tool_missing_rust
-            : tv().tool_missing_node };
+          text: ({
+            dotnet: tv().tool_missing_dotnet,
+            rust: tv().tool_missing_rust,
+            ruby: tv().tool_missing_ruby,
+            python: tv().tool_missing_python,
+            go: tv().tool_missing_go,
+          } as Record<string, string>)[r.ecosystem] ?? tv().tool_missing_node };
       case "missing_lockfile":
         return { ...base, icon: "fa-solid fa-file-circle-question", title: tv().missing_lockfile_title,
-          text: r.ecosystem === "rust" ? tv().missing_lockfile_rust : tv().missing_lockfile };
+          text: ({
+            rust: tv().missing_lockfile_rust,
+            ruby: tv().missing_lockfile_ruby,
+            python: tv().missing_lockfile_python,
+          } as Record<string, string>)[r.ecosystem] ?? tv().missing_lockfile };
       case "missing_restore":
         return { ...base, icon: "fa-solid fa-box-open", title: tv().missing_restore_title, text: tv().missing_restore };
       case "outdated_tool":
@@ -335,6 +353,16 @@ export default function VulnerabilitiesModal(props: Props) {
                                   {kindLabel(item.kind!)}
                                 </span>
                               </Show>
+                              <Show when={item.reachable === true}>
+                                <span class="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300" title={tv().reachable_hint}>
+                                  {tv().reachable}
+                                </span>
+                              </Show>
+                              <Show when={item.reachable === false}>
+                                <span class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-400" title={tv().reachable_hint}>
+                                  {tv().not_reachable}
+                                </span>
+                              </Show>
                               <span class="ml-auto shrink-0 text-xs">
                                 <Show when={item.fixAvailable === null && item.installedVersion}>
                                   <span class="font-mono text-gray-500 dark:text-gray-400">{item.installedVersion}</span>
@@ -409,6 +437,18 @@ export default function VulnerabilitiesModal(props: Props) {
                       </Show>
                       <Show when={okEcosystems().includes("rust")}>
                         <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_rust}</p>
+                      </Show>
+                      <Show when={okEcosystems().includes("ruby")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_ruby}</p>
+                      </Show>
+                      <Show when={okEcosystems().includes("python")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_python}</p>
+                      </Show>
+                      <Show when={okEcosystems().includes("go")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_go}</p>
+                      </Show>
+                      <Show when={okEcosystems().some(e => OSV_SEVERITY_ECOSYSTEMS.includes(e))}>
+                        <p><i class="fa-solid fa-circle-info mr-1"></i>{tv().osv_hint}</p>
                       </Show>
                     </div>
                   </Show>
