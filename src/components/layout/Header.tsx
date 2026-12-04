@@ -14,6 +14,7 @@ import pushIcon from "../../assets/push_silver.png";
 import packageIcon from "../../assets/package.png";
 import newWindowIcon from "../../assets/terminal_silver.png";
 import branchIcon from "../../assets/branch.png";
+import alertIcon from "../../assets/alert_silver.png";
 import { open } from "@tauri-apps/plugin-dialog";
 import { path } from "@tauri-apps/api";
 import Dialog from "../ui/Dialog";
@@ -413,16 +414,17 @@ export default function Header(props: Props) {
               />
             </Show>
 
+            <div class="ml-auto flex items-center">
             <Show when={props.activePage === "dashboard"}>
               <Button class="top-btn" onClick={() => setShowVulnerabilities(true)}>
-                <i class="fa-solid fa-shield-halved inline text-xl h-6 leading-6 text-gray-500 dark:text-gray-300"></i>
+                <img src={alertIcon} class="inline h-6" />
                 <small>{t('vulnerabilities').check}</small>
               </Button>
             </Show>
 
             <DropdownButton
               label={t('common').open}
-              class="ml-auto"
+              class=""
               img={openIcon}
               options={[
                 {
@@ -457,6 +459,7 @@ export default function Header(props: Props) {
                 },
               ]}
             />
+            </div>
           </Show>
 
           <ShellPickerDialog

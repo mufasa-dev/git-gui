@@ -6,6 +6,7 @@ import { openBrowser } from "../../services/openService";
 import {
   VulnerabilityItem,
   VulnerabilityReport,
+  VulnerabilityRun,
   VulnerabilitySeverity,
 } from "../../models/Vulnerability.model";
 
@@ -29,6 +30,9 @@ const ECOSYSTEM_NAMES: Record<string, string> = {
   python: "Python",
   php: "PHP",
 };
+
+/** Rótulo curto do gerenciador de pacotes, usado na lista quando há mais de um. */
+const ECOSYSTEM_TAG: Record<string, string> = { node: "npm", dotnet: "NuGet" };
 
 const ecosystemName = (id?: string | null) => (id ? ECOSYSTEM_NAMES[id] ?? id : "");
 
@@ -62,6 +66,8 @@ const SEVERITY_STYLE: Record<VulnerabilitySeverity, { card: string; badge: strin
   },
 };
 
+type Message = { icon: string; title: string; text: string; detail?: string | null; target?: string };
+
 export default function VulnerabilitiesModal(props: Props) {
   const { t } = useApp();
   const tv = () => t("vulnerabilities");
@@ -75,6 +81,7 @@ export default function VulnerabilitiesModal(props: Props) {
   const [checkedAt, setCheckedAt] = createSignal<Date | null>(null);
 
   const severityLabel = (s: VulnerabilitySeverity) => tv()[`severity_${s}` as const];
+  const itemKey = (i: VulnerabilityItem) => `${i.ecosystem}:${i.package}`;
 
   const run = async () => {
     const path = props.repoPath;
@@ -100,83 +107,136 @@ export default function VulnerabilitiesModal(props: Props) {
     ([open, path]) => { if (open && path) void run(); },
   ));
 
+  const runs = () => report()?.runs ?? [];
+  const okRuns = () => runs().filter(r => r.status === "ok");
+  const hasNode = () => runs().some(r => r.ecosystem === "node");
+  const okEcosystems = createMemo(() => [...new Set(okRuns().map(r => r.ecosystem))]);
+  const multiEcosystem = () => okEcosystems().length > 1;
+
   const items = createMemo(() => {
     const all = report()?.items ?? [];
     const f = filter();
     return f ? all.filter(i => i.severity === f) : all;
   });
 
-  const toggle = (pkg: string) => {
+  const toggle = (key: string) => {
     const next = new Set(expanded());
-    next.has(pkg) ? next.delete(pkg) : next.add(pkg);
+    next.has(key) ? next.delete(key) : next.add(key);
     setExpanded(next);
   };
 
-  const statusMessage = (r: VulnerabilityReport) => {
+  /** Mensagem para uma execução que não deu certo. */
+  const runMessage = (r: VulnerabilityRun): Message | null => {
+    const base = { detail: r.detail, target: r.target };
     switch (r.status) {
       case "tool_missing":
-        return { icon: "fa-solid fa-screwdriver-wrench", title: tv().tool_missing_title, text: tv().tool_missing.replace("{{tool}}", r.tool ?? "") };
+        return { ...base, icon: "fa-solid fa-screwdriver-wrench", title: tv().tool_missing_title,
+          text: r.ecosystem === "dotnet" ? tv().tool_missing_dotnet : tv().tool_missing_node };
       case "missing_lockfile":
-        return { icon: "fa-solid fa-file-circle-question", title: tv().missing_lockfile_title, text: tv().missing_lockfile };
-      case "error":
-        return { icon: "fa-solid fa-circle-exclamation", title: tv().error_title, text: tv().error };
+        return { ...base, icon: "fa-solid fa-file-circle-question", title: tv().missing_lockfile_title, text: tv().missing_lockfile };
+      case "missing_restore":
+        return { ...base, icon: "fa-solid fa-box-open", title: tv().missing_restore_title, text: tv().missing_restore };
+      case "outdated_tool":
+        return { ...base, icon: "fa-solid fa-clock-rotate-left", title: tv().outdated_tool_title, text: tv().outdated_dotnet };
       case "unsupported":
-        if (r.ecosystem) {
-          return { icon: "fa-solid fa-ban", title: tv().unsupported_title, text: tv().unsupported_eco.replace("{{eco}}", ecosystemName(r.ecosystem)) };
-        }
-        if (r.detected.includes("classic-asp")) {
-          return { icon: "fa-solid fa-ban", title: tv().unsupported_title, text: tv().classic_asp };
-        }
-        if (r.detected.length) {
-          return {
-            icon: "fa-solid fa-ban",
-            title: tv().unsupported_title,
-            text: tv().unsupported_eco.replace("{{eco}}", r.detected.map(ecosystemName).join(", ")),
-          };
-        }
-        return { icon: "fa-solid fa-circle-question", title: tv().unknown_title, text: tv().unknown };
+        return { ...base, icon: "fa-solid fa-ban", title: tv().unsupported_title,
+          text: tv().unsupported_eco.replace("{{eco}}", ecosystemName(r.ecosystem)) };
+      case "error":
+        return { ...base, icon: "fa-solid fa-circle-exclamation", title: tv().error_title, text: tv().error };
       default:
         return null;
     }
   };
+
+  /** Mensagem geral quando nenhum ecossistema suportado foi encontrado. */
+  const noRunMessage = (r: VulnerabilityReport): Message | null => {
+    if (r.runs.length > 0) return null;
+    if (r.detected.includes("classic-asp")) {
+      return { icon: "fa-solid fa-ban", title: tv().unsupported_title, text: tv().classic_asp };
+    }
+    if (r.detected.includes("dotnet-framework")) {
+      return { icon: "fa-solid fa-ban", title: tv().unsupported_title, text: tv().dotnet_framework };
+    }
+    if (r.detected.length) {
+      return { icon: "fa-solid fa-ban", title: tv().unsupported_title,
+        text: tv().unsupported_eco.replace("{{eco}}", r.detected.map(ecosystemName).join(", ")) };
+    }
+    return { icon: "fa-solid fa-circle-question", title: tv().unknown_title, text: tv().unknown };
+  };
+
+  const messages = createMemo(() => {
+    const r = report();
+    if (!r) return [] as Message[];
+    const general = noRunMessage(r);
+    if (general) return [general];
+    return r.runs.map(runMessage).filter((m): m is Message => m !== null);
+  });
+
+  const runLabel = (r: VulnerabilityRun) => (r.target === "." ? r.tool ?? r.ecosystem : `${r.tool ?? r.ecosystem} · ${r.target}`);
+
+  const MessageCard = (msg: Message) => (
+    <div class="flex gap-4 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+      <i class={`${msg.icon} mt-0.5 text-xl text-gray-400`}></i>
+      <div class="min-w-0 flex-1">
+        <div class="font-semibold text-gray-800 dark:text-white">
+          {msg.title}
+          <Show when={msg.target && msg.target !== "."}>
+            <span class="ml-2 font-mono text-xs font-normal text-gray-500">{msg.target}</span>
+          </Show>
+        </div>
+        <p class="mt-1 text-sm">{msg.text}</p>
+        <Show when={msg.detail}>
+          <pre class="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-gray-100 p-3 font-mono text-xs dark:bg-gray-800">{msg.detail}</pre>
+        </Show>
+      </div>
+    </div>
+  );
 
   return (
     <Dialog
       open={props.open}
       title={tv().title}
       icon="fa-solid fa-shield-halved"
-      width="min(820px, 92vw)"
+      width="min(860px, 92vw)"
       onClose={props.onClose}
       bodyClass="p-0"
     >
       <div class="flex flex-col text-gray-700 dark:text-gray-200" style={{ "max-height": "78vh" }}>
         {/* Barra de ações */}
-        <div class="flex flex-wrap items-center gap-3 border-b border-gray-200 px-5 py-3 text-sm dark:border-gray-700">
-          <Show when={report()?.tool}>
-            <span class="rounded bg-gray-100 px-2 py-0.5 font-mono text-xs dark:bg-gray-700">{report()!.tool}</span>
-          </Show>
+        <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-5 py-3 text-sm dark:border-gray-700">
+          <For each={okRuns()}>
+            {(r) => (
+              <span class="rounded bg-gray-100 px-2 py-0.5 font-mono text-xs dark:bg-gray-700" title={r.target}>
+                {runLabel(r)}
+              </span>
+            )}
+          </For>
           <Show when={report()?.dependencies}>
             <span class="text-xs text-gray-500 dark:text-gray-400">
               {tv().dependencies_analyzed.replace("{{count}}", String(report()!.dependencies))}
             </span>
           </Show>
-          <label class="ml-auto flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={includeDev()}
-              disabled={loading()}
-              onChange={e => { setIncludeDev(e.currentTarget.checked); void run(); }}
-            />
-            {tv().include_dev}
-          </label>
-          <button
-            class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
-            disabled={loading() || !props.repoPath}
-            onClick={() => void run()}
-          >
-            <i class={`fa-solid fa-rotate mr-1.5 ${loading() ? "fa-spin" : ""}`}></i>
-            {tv().run_again}
-          </button>
+          <div class="ml-auto flex items-center gap-3">
+            <Show when={hasNode()}>
+              <label class="flex cursor-pointer items-center gap-2 text-xs" title={tv().include_dev_hint}>
+                <input
+                  type="checkbox"
+                  checked={includeDev()}
+                  disabled={loading()}
+                  onChange={e => { setIncludeDev(e.currentTarget.checked); void run(); }}
+                />
+                {tv().include_dev}
+              </label>
+            </Show>
+            <button
+              class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              disabled={loading() || !props.repoPath}
+              onClick={() => void run()}
+            >
+              <i class={`fa-solid fa-rotate mr-1.5 ${loading() ? "fa-spin" : ""}`}></i>
+              {tv().run_again}
+            </button>
+          </div>
         </div>
 
         <div class="flex-1 overflow-y-auto px-5 py-4">
@@ -199,24 +259,15 @@ export default function VulnerabilitiesModal(props: Props) {
           <Show when={!loading() && report()}>
             {(r) => (
               <>
-                {/* Status sem resultado (não suportado, ferramenta ausente, erro) */}
-                <Show when={statusMessage(r())}>
-                  {(msg) => (
-                    <div class="flex gap-4 rounded-lg border border-gray-200 bg-gray-50 p-5 dark:border-gray-700 dark:bg-gray-900/50">
-                      <i class={`${msg().icon} mt-0.5 text-2xl text-gray-400`}></i>
-                      <div class="min-w-0 flex-1">
-                        <div class="font-semibold text-gray-800 dark:text-white">{msg().title}</div>
-                        <p class="mt-1 text-sm">{msg().text}</p>
-                        <Show when={r().detail}>
-                          <pre class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-gray-100 p-3 font-mono text-xs dark:bg-gray-800">{r().detail}</pre>
-                        </Show>
-                      </div>
-                    </div>
-                  )}
+                {/* Execuções que não puderam rodar (ferramenta ausente, sem restore, não suportado…) */}
+                <Show when={messages().length > 0}>
+                  <div class="mb-4 space-y-3">
+                    <For each={messages()}>{(msg) => MessageCard(msg)}</For>
+                  </div>
                 </Show>
 
                 {/* Resultado */}
-                <Show when={r().status === "ok"}>
+                <Show when={okRuns().length > 0}>
                   <div class="grid grid-cols-4 gap-3">
                     <For each={SEVERITY_ORDER}>
                       {(sev) => (
@@ -246,31 +297,42 @@ export default function VulnerabilitiesModal(props: Props) {
                           <div>
                             <button
                               class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/40"
-                              onClick={() => toggle(item.package)}
+                              onClick={() => toggle(itemKey(item))}
                             >
                               <span class={`w-16 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-bold uppercase ${SEVERITY_STYLE[item.severity].badge}`}>
                                 {severityLabel(item.severity)}
                               </span>
                               <span class="truncate font-mono font-semibold">{item.package}</span>
+                              <Show when={multiEcosystem()}>
+                                <span class="shrink-0 rounded border border-gray-300 px-1.5 py-0.5 text-[10px] text-gray-500 dark:border-gray-600 dark:text-gray-400">
+                                  {ECOSYSTEM_TAG[item.ecosystem] ?? item.ecosystem}
+                                </span>
+                              </Show>
                               <span class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600 dark:bg-gray-700 dark:text-gray-300">
                                 {item.isDirect ? tv().direct : tv().transitive}
                               </span>
                               <span class="ml-auto shrink-0 text-xs">
-                                <Show
-                                  when={item.fixAvailable}
-                                  fallback={<span class="text-gray-400">{tv().no_fix}</span>}
-                                >
+                                <Show when={item.fixAvailable === null && item.installedVersion}>
+                                  <span class="font-mono text-gray-500 dark:text-gray-400">{item.installedVersion}</span>
+                                </Show>
+                                <Show when={item.fixAvailable === false}>
+                                  <span class="text-gray-400">{tv().no_fix}</span>
+                                </Show>
+                                <Show when={item.fixAvailable === true}>
                                   <span class={item.fixIsBreaking ? "text-orange-600 dark:text-orange-300" : "text-green-600 dark:text-green-300"}>
                                     <i class="fa-solid fa-wrench mr-1"></i>
                                     {item.fixIsBreaking ? tv().fix_breaking : tv().fix_available}
                                   </span>
                                 </Show>
                               </span>
-                              <i class={`fa-solid fa-chevron-${expanded().has(item.package) ? "up" : "down"} text-xs text-gray-400`}></i>
+                              <i class={`fa-solid fa-chevron-${expanded().has(itemKey(item)) ? "up" : "down"} text-xs text-gray-400`}></i>
                             </button>
 
-                            <Show when={expanded().has(item.package)}>
+                            <Show when={expanded().has(itemKey(item))}>
                               <div class="space-y-2 bg-gray-50 px-4 py-3 text-xs dark:bg-gray-900/40">
+                                <Show when={item.installedVersion}>
+                                  <div><span class="text-gray-500">{tv().installed_version}:</span> <span class="font-mono">{item.installedVersion}</span></div>
+                                </Show>
                                 <Show when={item.range}>
                                   <div><span class="text-gray-500">{tv().affected_versions}:</span> <span class="font-mono">{item.range}</span></div>
                                 </Show>
@@ -281,6 +343,12 @@ export default function VulnerabilitiesModal(props: Props) {
                                   <div>
                                     <span class="text-gray-500">{tv().via}:</span>{" "}
                                     <span class="font-mono">{item.viaPackages.join(", ")}</span>
+                                  </div>
+                                </Show>
+                                <Show when={item.projects.length > 0 && (item.ecosystem === "dotnet" || item.projects.some(p => p !== "."))}>
+                                  <div>
+                                    <span class="text-gray-500">{tv().projects}:</span>{" "}
+                                    <span class="font-mono">{item.projects.join(", ")}</span>
                                   </div>
                                 </Show>
                                 <For each={item.advisories}>
@@ -308,15 +376,19 @@ export default function VulnerabilitiesModal(props: Props) {
                         )}
                       </For>
                     </div>
-                    <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                      <i class="fa-solid fa-lightbulb mr-1"></i>
-                      {tv().fix_hint}
-                    </p>
+                    <div class="mt-3 space-y-1 text-xs text-gray-500 dark:text-gray-400">
+                      <Show when={okEcosystems().includes("node")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint}</p>
+                      </Show>
+                      <Show when={okEcosystems().includes("dotnet")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_dotnet}</p>
+                      </Show>
+                    </div>
                   </Show>
                 </Show>
 
                 {/* Outros ecossistemas que o projeto tem mas não são checados ainda */}
-                <Show when={r().status !== "unsupported" && r().notMapped.length > 0}>
+                <Show when={r().runs.length > 0 && r().notMapped.length > 0}>
                   <p class="mt-4 rounded-lg border border-dashed border-gray-300 p-3 text-xs text-gray-500 dark:border-gray-600 dark:text-gray-400">
                     <i class="fa-solid fa-circle-info mr-1"></i>
                     {tv().also_detected.replace("{{eco}}", r().notMapped.map(ecosystemName).join(", "))}
