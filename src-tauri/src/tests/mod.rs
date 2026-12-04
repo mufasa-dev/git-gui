@@ -1,9 +1,11 @@
+pub mod coverage;
 pub mod dotnet_test;
 pub mod golang_test;
 pub mod process;
 pub mod java_test;
 pub mod jasmine_test;
 pub mod project_type;
+pub mod python_test;
 pub mod ruby_test;
 pub mod rust_test;
 pub mod vitest_test;

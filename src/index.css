@@ -668,3 +668,13 @@ body,
 .code-editor-matches mark {
   scroll-margin: 3rem 3rem 3rem 5rem;
 }
+
+
+/* Cobertura de testes: destaque rápido da linha ao navegar */
+@keyframes coverage-flash {
+  0% { background-color: rgba(59, 130, 246, 0.35); }
+  100% { background-color: transparent; }
+}
+.coverage-flash td {
+  animation: coverage-flash 1.2s ease-out;
+}

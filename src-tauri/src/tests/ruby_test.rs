@@ -70,6 +70,7 @@ pub async fn run_ruby_tests(
     test_file: Option<String>,
     test_name: Option<String>,
     runner_kind: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
@@ -128,6 +129,24 @@ pub async fn run_ruby_tests(
             }
         }
         let _ = target_path;
+        if coverage.unwrap_or(false) {
+            // Projeto com SimpleCov: ele mesmo grava coverage/.resultset.json (e o
+            // módulo Coverage só pode ser iniciado uma vez). Senão, usamos o
+            // Coverage do próprio Ruby via RUBYOPT, sem instalar nada.
+            let uses_simplecov = ["Gemfile", "Gemfile.lock"].iter().any(|f| {
+                fs::read_to_string(Path::new(&project_path).join(f))
+                    .map(|c| c.contains("simplecov"))
+                    .unwrap_or(false)
+            });
+            if !uses_simplecov {
+                let dir = super::coverage::prepare_coverage_dir(&project_path, "ruby");
+                if let Ok(script) = super::coverage::write_ruby_coverage_script(&dir, &project_path) {
+                    let existing = std::env::var("RUBYOPT").unwrap_or_default();
+                    let opt = format!("{} -r{}", existing, super::coverage::cli_path(&script));
+                    command.env("RUBYOPT", opt.trim());
+                }
+            }
+        }
         command
             .current_dir(&project_path)
             .stdout(Stdio::piped())

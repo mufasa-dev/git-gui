@@ -37,6 +37,7 @@ pub async fn run_rust_tests(
     target_path: Option<String>,
     test_file: Option<String>,
     test_name: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
@@ -48,8 +49,14 @@ pub async fn run_rust_tests(
             .filter(|path| !path.is_empty())
             .map(|path| Path::new(&project_path).join(path));
         let mut command = Command::new(if cfg!(target_os = "windows") { "cargo.exe" } else { "cargo" });
+        if coverage.unwrap_or(false) {
+            // cargo-llvm-cov roda os mesmos testes instrumentados e grava lcov.
+            let dir = super::coverage::prepare_coverage_dir(&project_path, "rust");
+            command.args(["llvm-cov", "--lcov", "--output-path"]).arg(dir.join("lcov.info"));
+        } else {
+            command.arg("test");
+        }
         command
-            .arg("test")
             .current_dir(&project_path)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

@@ -78,12 +78,14 @@ pub async fn run_java_tests(
     target_path: Option<String>,
     test_file: Option<String>,
     test_name: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "Janela principal não encontrada".to_string())?;
     let window_clone = window.clone();
     let target = target_file(&project_path, target_path);
+    let coverage = coverage.unwrap_or(false);
     let is_gradle = target
         .file_name()
         .and_then(|name| name.to_str())
@@ -123,6 +125,13 @@ pub async fn run_java_tests(
             if let Some(project_dir) = target.parent() {
                 command.args(["--project-dir", &project_dir.to_string_lossy()]);
             }
+            if coverage {
+                // Init script aplica o JaCoCo sem mexer no build.gradle.
+                let dir = super::coverage::prepare_coverage_dir(&project_path, "gradle");
+                if let Ok(script) = super::coverage::write_gradle_init_script(&dir) {
+                    command.arg("--init-script").arg(script);
+                }
+            }
             command.args(["test", "--console=plain"]);
             if let Some(name) = test_name.filter(|name| !name.is_empty()) {
                 let method_name = name.split(" > ").last().unwrap_or(&name).to_string();
@@ -131,7 +140,19 @@ pub async fn run_java_tests(
                 command.arg("--tests").arg(class_name);
             }
         } else {
-            command.args(["-f", &target.to_string_lossy(), "test"]);
+            command.args(["-f", &target.to_string_lossy()]);
+            if coverage {
+                // JaCoCo pela linha de comando (não precisa estar no pom.xml).
+                // O XML sai em target/site/jacoco/jacoco.xml de cada módulo.
+                let plugin = format!("org.jacoco:jacoco-maven-plugin:{}", super::coverage::JACOCO_VERSION);
+                command.arg(format!("{plugin}:prepare-agent"));
+                command.arg("test");
+                command.arg(format!("{plugin}:report"));
+                // Sem isso, um teste falhando interrompe o build antes do relatório.
+                command.arg("-Dmaven.test.failure.ignore=true");
+            } else {
+                command.arg("test");
+            }
             if let Some(name) = test_name.filter(|name| !name.is_empty()) {
                 let method_name = name.split(" > ").last().unwrap_or(&name).to_string();
                 command.arg(format!("-Dtest=*#{}", method_name));

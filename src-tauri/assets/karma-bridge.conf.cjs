@@ -1,7 +1,24 @@
 const path = require('path');
 
+// Cobertura (Dev Brook): com DEVBROOK_COVERAGE_DIR definido, o karma-coverage do
+// projeto grava um lcov nessa pasta. Sem o pacote instalado, os testes rodam igual.
+function coverageSetup(projectRoot) {
+  const dir = process.env.DEVBROOK_COVERAGE_DIR;
+  if (!dir) return null;
+  try {
+    return {
+      plugin: require(path.join(projectRoot, 'node_modules/karma-coverage')),
+      dir,
+    };
+  } catch (error) {
+    console.error('DEVBROOK_COVERAGE_MISSING karma-coverage não encontrado: ' + error.message);
+    return null;
+  }
+}
+
 module.exports = function (config) {
   const projectRoot = process.cwd();
+  const coverage = coverageSetup(projectRoot);
   
   config.set({
     frameworks: ['jasmine', '@angular-devkit/build-angular'],
@@ -47,10 +64,18 @@ module.exports = function (config) {
             })}`);
           };
         }]
-      }
+      },
+      ...(coverage ? [coverage.plugin] : [])
     ],
 
-    reporters: ['bridge'],
+    reporters: coverage ? ['bridge', 'coverage'] : ['bridge'],
+    ...(coverage ? {
+      coverageReporter: {
+        dir: coverage.dir,
+        subdir: '.',
+        reporters: [{ type: 'lcovonly', file: 'lcov.info' }]
+      }
+    } : {}),
     browsers: ['ChromeHeadless'],
     singleRun: true,
     

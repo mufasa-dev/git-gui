@@ -24,6 +24,7 @@ pub async fn run_go_tests(
     project_path: String,
     test_file: Option<String>,
     test_name: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
@@ -71,6 +72,12 @@ pub async fn run_go_tests(
 
         if let Some(filter) = run_filter {
             cmd_string = format!("go test {} -v -json -run \"{}\"", target_dir, filter);
+        }
+        if coverage.unwrap_or(false) {
+            // -coverpkg=./... mede também os pacotes sem teste (eles entram com 0%).
+            let dir = super::coverage::prepare_coverage_dir(&project_path, "go");
+            let profile = super::coverage::cli_path(&dir.join("coverage.out"));
+            cmd_string = format!("{} -covermode=count -coverpkg=./... -coverprofile=\"{}\"", cmd_string, profile);
         }
 
         let (shell, arg) = if cfg!(target_os = "windows") {

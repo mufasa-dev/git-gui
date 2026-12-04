@@ -38,6 +38,7 @@ pub async fn run_vitest_tests(
     test_file: Option<String>,
     test_name: Option<String>,
     runner_kind: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
@@ -65,6 +66,20 @@ pub async fn run_vitest_tests(
             command.args(["jest", "--json", &output_arg]);
         } else {
             command.args(["vitest", "run", "--reporter=json", &output_arg]);
+        }
+        if coverage.unwrap_or(false) {
+            // Relatório lcov numa pasta temporária (fora do repositório).
+            let dir = super::coverage::prepare_coverage_dir(&project_path, if is_jest { "jest" } else { "vitest" });
+            let dir = super::coverage::cli_path(&dir);
+            if is_jest {
+                command.args(["--coverage", "--coverageReporters=lcov", &format!("--coverageDirectory={dir}")]);
+            } else {
+                command.args([
+                    "--coverage.enabled=true",
+                    "--coverage.reporter=lcov",
+                    &format!("--coverage.reportsDirectory={dir}"),
+                ]);
+            }
         }
         command
             .current_dir(&project_path)

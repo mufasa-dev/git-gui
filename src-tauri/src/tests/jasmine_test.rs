@@ -30,6 +30,7 @@ pub async fn run_angular_tests(
     test_file: Option<String>,
     test_name: Option<String>,
     randomize: Option<bool>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
@@ -63,10 +64,17 @@ pub async fn run_angular_tests(
             None => "".to_string(),
         };
 
+        // Com cobertura: o Angular instrumenta (--code-coverage) e o bridge
+        // adiciona o reporter lcov do karma-coverage na pasta temporária.
+        let coverage_dir = coverage
+            .unwrap_or(false)
+            .then(|| super::coverage::prepare_coverage_dir(&project_path, "angular"));
+        let coverage_arg = if coverage_dir.is_some() { "--code-coverage" } else { "" };
+
         // O comando fica apenas com o include (que o Angular aceita perfeitamente)
         let cmd_string = format!(
-            "npx ng test --watch=false --progress=false --karma-config=\"{}\" {}",
-            temp_bridge_name, include_arg
+            "npx ng test --watch=false --progress=false --karma-config=\"{}\" {} {}",
+            temp_bridge_name, include_arg, coverage_arg
         );
 
         let (shell, arg) = if cfg!(target_os = "windows") {
@@ -90,6 +98,9 @@ pub async fn run_angular_tests(
 
         if randomize.unwrap_or(false) {
             command.env("GIT_RIVER_TEST_RANDOM", "true");
+        }
+        if let Some(dir) = coverage_dir.as_ref() {
+            command.env("DEVBROOK_COVERAGE_DIR", super::coverage::cli_path(dir));
         }
 
         #[cfg(target_os = "windows")]

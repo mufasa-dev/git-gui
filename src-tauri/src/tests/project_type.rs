@@ -293,6 +293,10 @@ fn detect_runners(project_path: &Path) -> Vec<TestRunnerOption> {
         runners.push(option("go-test", "GoTest", "go", "Go", None));
     }
 
+    if super::python_test::has_python_tests(project_path) {
+        runners.push(option("python-pytest", "Pytest", "python", "Python", None));
+    }
+
     let cargo_manifest = if project_path.join("src-tauri/Cargo.toml").exists() {
         Some(project_path.join("src-tauri/Cargo.toml"))
     } else if project_path.join("Cargo.toml").exists() {

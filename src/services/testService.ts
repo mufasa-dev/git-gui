@@ -43,6 +43,9 @@ export async function getTestsFiles(
   if (kind === "rust" || kind === "cargo") {
     return await invoke("get_rust_test_files", { projectPath: path, targetPath });
   }
+  if (kind === "python") {
+    return await invoke("get_python_test_files", { projectPath: path });
+  }
 
   return [];
 }
@@ -53,10 +56,11 @@ export async function runTestTerminal(
   filePath: string = "",
   testName: string = "",
   randomize: boolean = false,
+  coverage: boolean = false,
 ): Promise<void> {
   const kind = runnerKind(runner);
   const targetPath = runnerTarget(runner);
-  const args: Record<string, unknown> = { projectPath: path };
+  const args: Record<string, unknown> = { projectPath: path, coverage };
 
   if (filePath.length > 0) args.testFile = filePath;
   if (testName.length > 0) args.testName = testName;
@@ -85,6 +89,9 @@ export async function runTestTerminal(
   }
   if (kind === "rust" || kind === "cargo") {
     return await invoke("run_rust_tests", args);
+  }
+  if (kind === "python") {
+    return await invoke("run_python_tests", args);
   }
 
   throw new Error(`Runner de testes não suportado: ${kind}`);

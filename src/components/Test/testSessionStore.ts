@@ -20,6 +20,7 @@ import { parseTrxToEvents } from '../../lib/TestsPareser/TrxParser';
 import { goParser } from '../../lib/TestsPareser/goParser';
 import { parseVitestToEvents } from '../../lib/TestsPareser/VitestParser';
 import { rustParser } from '../../lib/TestsPareser/RustParser';
+import { pythonParser } from '../../lib/TestsPareser/PythonParser';
 import { parseJavaXmlToEvents } from '../../lib/TestsPareser/JavaParser';
 import { parseRubyJsonToEvents, rubyParser } from '../../lib/TestsPareser/RubyParser';
 
@@ -81,6 +82,9 @@ export interface RunInfo {
   skipped: number;
   expected: number;
   errorMessage?: string;
+  /** Execução com cobertura de testes (o relatório é carregado ao terminar). */
+  coverage?: boolean;
+  runnerKind?: string;
 }
 
 export type ConsoleKind = 'out' | 'err' | 'system' | 'pass' | 'fail' | 'skip' | 'error';
@@ -165,6 +169,11 @@ export const setRandomizeTests = (enabled: boolean) => {
 
 /** Informa qual repositório está com a tela de testes visível (usado para notificações). */
 export const setVisibleTestRepo = (path: string | null) => setVisibleRepoPath(path);
+
+/** Avisado quando uma execução com cobertura termina (registrado pela tela de cobertura). */
+type CoverageHook = (repoPath: string, runnerKind: string, startedAt: number) => void;
+let coverageHook: CoverageHook | null = null;
+export const registerCoverageHook = (fn: CoverageHook) => { coverageHook = fn; };
 
 type Translator = (key: string) => string;
 let translate: Translator = (key) => key;
@@ -604,7 +613,7 @@ const syncSpecsWithPhysicalCode = (s: InternalSession, run: RunInfo) => {
         : spec
     );
 
-    if (['Go', 'Dotnet', 'Vitest', 'Rust', 'Java', 'Ruby'].includes(framework || '')) {
+    if (['Go', 'Dotnet', 'Vitest', 'Rust', 'Java', 'Ruby', 'Python'].includes(framework || '')) {
       return mapped.filter(spec => {
         const [specSuite] = spec.name.split(' > ');
         if ((scope === 'suite' && specSuite.trim() === currentSuite?.trim()) || scope === 'all') {
@@ -667,6 +676,14 @@ const finishRun = (s: InternalSession, outcome?: RunOutcome, message?: string) =
   flushConsole();
   stopTicker();
 
+  if (finished.coverage && finalOutcome !== 'stopped') {
+    try {
+      coverageHook?.(s.repoPath, finished.runnerKind || '', finished.startedAt);
+    } catch (error) {
+      console.error('Erro ao carregar a cobertura:', error);
+    }
+  }
+
   const runnerId = finished.runnerId || s.selectedRunnerId();
   if (runnerId) {
     try { localStorage.setItem(lastRunKey(s.repoPath, runnerId), JSON.stringify(finished)); } catch { /* ignore */ }
@@ -687,6 +704,7 @@ interface StartOptions {
   singleTest?: string;
   filePath?: string;
   testName?: string;
+  coverage?: boolean;
 }
 
 const startRun = async (session: TestSession, opts: StartOptions) => {
@@ -728,6 +746,8 @@ const startRun = async (session: TestSession, opts: StartOptions) => {
     failed: 0,
     skipped: 0,
     expected,
+    coverage: opts.coverage,
+    runnerKind: runner?.kind,
   };
 
   flushConsole();
@@ -750,7 +770,7 @@ const startRun = async (session: TestSession, opts: StartOptions) => {
   });
   startTicker();
 
-  pushConsole(s, `▶ ${run.runnerLabel} · ${scopeLabel(run)}`, 'system');
+  pushConsole(s, `▶ ${run.runnerLabel} · ${scopeLabel(run)}${opts.coverage ? ` · ${translate('with_coverage')}` : ''}`, 'system');
   if (opts.filePath) pushConsole(s, `  ${translate('file')}: ${opts.filePath}`, 'system');
   pushConsole(s, `  ${translate('directory')}: ${s.repoPath}`, 'system');
   if (randomizeTests()) pushConsole(s, `  ${translate('random_order')}`, 'system');
@@ -761,7 +781,8 @@ const startRun = async (session: TestSession, opts: StartOptions) => {
       s.repoPath,
       opts.filePath || '',
       opts.testName || '',
-      randomizeTests()
+      randomizeTests(),
+      !!opts.coverage
     );
     pushConsole(s, `  ${translate('process_started')}`, 'system');
   } catch (err) {
@@ -772,6 +793,9 @@ const startRun = async (session: TestSession, opts: StartOptions) => {
 };
 
 export const runAllTests = (session: TestSession) => startRun(session, { scope: 'all' });
+
+/** Roda todos os testes com cobertura (o relatório é carregado ao final). */
+export const runAllTestsWithCoverage = (session: TestSession) => startRun(session, { scope: 'all', coverage: true });
 
 export const runSuite = (session: TestSession, suite: string) => {
   const filePath = findFilePathBySuite(session, suite);
@@ -970,6 +994,7 @@ const handleTestEvent = async (payloadRaw: any) => {
   else if (framework === 'Go') parsed = goParser(trimmed);
   else if (framework === 'Rust') parsed = rustParser(trimmed);
   else if (framework === 'Ruby') parsed = rubyParser(trimmed);
+  else if (framework === 'Python') parsed = pythonParser(trimmed);
   else parsed = { type: 'LOG' };
 
   if (parsed.type === 'FINISH') {

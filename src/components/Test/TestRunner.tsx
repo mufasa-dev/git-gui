@@ -27,6 +27,7 @@ import {
   repoDisplayName,
   RunPhase,
   runAllTests,
+  runAllTestsWithCoverage,
   runSingleTest,
   runSuite,
   selectRunner,
@@ -35,8 +36,12 @@ import {
   stopTests,
   TestSpec,
 } from './testSessionStore';
+import CoverageSidebar, { CoverageSidebarControls } from './coverage/CoverageSidebar';
+import CoverageView from './coverage/CoverageView';
+import { ensureCoverageLoaded, getCoverageSession } from './coverage/coverageStore';
 
 const CONSOLE_OPEN_KEY = 'test-runner-console-open';
+const MODE_KEY = 'test-runner-mode';
 const CONSOLE_HEIGHT_KEY = 'test-runner-console-height';
 
 const PHASE_STEPS: { phase: RunPhase; icon: string; key: string }[] = [
@@ -57,6 +62,24 @@ export const TestRunner = (props: { repo: any }) => {
   registerTestTranslator((key) => tt()[key] ?? key);
 
   const session = createMemo(() => getTestSession(props.repo?.path));
+  const coverageSession = createMemo(() => getCoverageSession(props.repo?.path));
+  const tc = () => t('test_coverage') as unknown as Record<string, string>;
+
+  // Aba da barra lateral: lista de testes ou cobertura.
+  const [mode, setModeSignal] = createSignal<'tests' | 'coverage'>(
+    (() => { try { return localStorage.getItem(MODE_KEY) === 'coverage' ? 'coverage' : 'tests'; } catch { return 'tests'; } })()
+  );
+  const setMode = (value: 'tests' | 'coverage') => {
+    setModeSignal(value);
+    try { localStorage.setItem(MODE_KEY, value); } catch { /* ignore */ }
+  };
+  createEffect(() => {
+    if (mode() === 'coverage') ensureCoverageLoaded(coverageSession());
+  });
+  const runWithCoverage = () => {
+    setMode('coverage');
+    void runAllTestsWithCoverage(session());
+  };
 
   createEffect(() => {
     const current = session();
@@ -934,15 +957,26 @@ export const TestRunner = (props: { repo: any }) => {
                 <Show
                   when={isRunning()}
                   fallback={
-                    <button
-                      onClick={() => runAllTests(session())}
-                      disabled={busy()}
-                      title={otherRepoRunning() ? tt().running_other_repo : tt().run_tests}
-                      aria-label={tt().run_tests}
-                      class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-400/50 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <i class="fa-solid fa-play text-[10px]"></i>
-                    </button>
+                    <div class="flex items-center gap-1">
+                      <button
+                        onClick={runWithCoverage}
+                        disabled={busy() || !activeRunner()}
+                        title={otherRepoRunning() ? tt().running_other_repo : tc().run_with_coverage}
+                        aria-label={tc().run_with_coverage}
+                        class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm transition-all hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <i class="fa-solid fa-chart-pie text-[10px]"></i>
+                      </button>
+                      <button
+                        onClick={() => runAllTests(session())}
+                        disabled={busy()}
+                        title={otherRepoRunning() ? tt().running_other_repo : tt().run_tests}
+                        aria-label={tt().run_tests}
+                        class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-400/50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <i class="fa-solid fa-play text-[10px]"></i>
+                      </button>
+                    </div>
                   }
                 >
                   <button
@@ -986,6 +1020,27 @@ export const TestRunner = (props: { repo: any }) => {
               </div>
             </Show>
 
+            {/* Testes | Cobertura */}
+            <div class="flex items-center gap-1 rounded-lg bg-gray-200/80 p-0.5 dark:bg-gray-900/60">
+              <button
+                onClick={() => setMode('tests')}
+                class={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-[10px] font-bold transition-all ${
+                  mode() === 'tests' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+              >
+                <i class="fa-solid fa-flask text-[9px]"></i>{tt().tests}
+              </button>
+              <button
+                onClick={() => setMode('coverage')}
+                class={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-[10px] font-bold transition-all ${
+                  mode() === 'coverage' ? 'bg-white text-emerald-700 shadow-sm dark:bg-gray-700 dark:text-emerald-300' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+              >
+                <i class="fa-solid fa-chart-pie text-[9px]"></i>{tc().tab}
+              </button>
+            </div>
+
+            <Show when={mode() === 'tests'} fallback={<CoverageSidebarControls session={coverageSession()} />}>
             <div class="mt-2 flex items-center gap-1 rounded-lg border border-gray-200 bg-white/70 p-1 dark:border-gray-700 dark:bg-gray-900/40">
               <button
                 onClick={() => session().setFilterStatus('all')}
@@ -1032,8 +1087,10 @@ export const TestRunner = (props: { repo: any }) => {
                 class="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-8 pr-3 text-[11px] focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-900"
               />
             </div>
+            </Show>
           </div>
 
+          <Show when={mode() === 'tests'} fallback={<CoverageSidebar session={coverageSession()} />}>
           <div class="flex items-center justify-between px-3 pb-1 pt-2">
             <span class="text-[9px] font-black uppercase tracking-[0.16em] text-gray-400">{tt().tests}</span>
             <span class="text-[9px] font-bold text-gray-400">{suites().length}</span>
@@ -1069,6 +1126,7 @@ export const TestRunner = (props: { repo: any }) => {
               )}
             </For>
           </div>
+          </Show>
         </div>
       </div>
 
@@ -1086,9 +1144,22 @@ export const TestRunner = (props: { repo: any }) => {
           </Show>
 
           <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <Show when={!session().compilationError()} fallback={<CompilationErrorView />}>
-              <Show when={selectedSuite() && groupedSpecs()[selectedSuite()!]} fallback={<EmptyState />}>
-                <SuiteView />
+            <Show
+              when={mode() === 'tests'}
+              fallback={
+                <CoverageView
+                  session={coverageSession()}
+                  runnerKind={activeRunner()?.kind}
+                  canRun={!!activeRunner() && !busy()}
+                  running={isRunning() && !!run()?.coverage}
+                  onRun={runWithCoverage}
+                />
+              }
+            >
+              <Show when={!session().compilationError()} fallback={<CompilationErrorView />}>
+                <Show when={selectedSuite() && groupedSpecs()[selectedSuite()!]} fallback={<EmptyState />}>
+                  <SuiteView />
+                </Show>
               </Show>
             </Show>
           </div>

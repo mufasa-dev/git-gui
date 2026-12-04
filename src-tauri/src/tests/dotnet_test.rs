@@ -86,10 +86,12 @@ pub async fn run_dotnet_tests(
     target_path: Option<String>,
     test_file: Option<String>,
     test_name: Option<String>,
+    coverage: Option<bool>,
 ) -> Result<String, String> {
     let window = app
         .get_webview_window("main")
         .ok_or("Janela não encontrada")?;
+    let coverage = coverage.unwrap_or(false);
     let window_clone = window.clone();
 
     // 1. Achar o arquivo de projeto/solução antes de rodar
@@ -161,6 +163,11 @@ pub async fn run_dotnet_tests(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
+        if coverage {
+            // coverlet.collector (já vem nos templates de teste) grava
+            // TestResults/<guid>/coverage.cobertura.xml.
+            command.args(["--collect", "XPlat Code Coverage"]);
+        }
         if let Some(name) = test_name.filter(|name| !name.is_empty()) {
             command
                 .arg("--filter")
