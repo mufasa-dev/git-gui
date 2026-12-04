@@ -663,3 +663,8 @@ body,
   background: rgb(249 115 22 / 0.55);
   box-shadow: 0 0 0 1px rgb(249 115 22 / 0.9);
 }
+/* O gutter fica "sticky" por cima do código: ao rolar até um resultado,
+   deixa espaço para ele não ficar escondido atrás dos números de linha. */
+.code-editor-matches mark {
+  scroll-margin: 3rem 3rem 3rem 5rem;
+}

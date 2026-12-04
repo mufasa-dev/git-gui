@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Index, Match, on, onMount, Show, Switch } from "solid-js";
 import CodeEditor from "../ui/CodeEditor";
+import { FindScope } from "../ui/FindScope";
 import { readWorktreeFile } from "../../services/gitService";
 import { notify } from "../../utils/notifications";
 import { highlightCode } from "../../utils/highlight";
@@ -372,7 +373,8 @@ export default function MergeResolver(props: Props) {
             </span>
           </div>
 
-          <div class="relative min-h-0 flex-1">
+          {/* Ctrl+F / Ctrl+H buscam em todos os trechos editáveis do arquivo. */}
+          <FindScope class="min-h-0 flex-1">
             <Show when={!loading()}>
               <Switch>
                 <Match when={mode() === "visual"}>
@@ -424,7 +426,7 @@ export default function MergeResolver(props: Props) {
                 </Match>
               </Switch>
             </Show>
-          </div>
+          </FindScope>
 
           <Show when={loading()}>
             <div class="absolute inset-0 flex items-center justify-center gap-2 bg-white/80 dark:bg-gray-800/80 text-gray-500">

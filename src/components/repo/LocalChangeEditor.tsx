@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, JSX, on, onCleanup, onMoun
 import FileIcon from "../ui/FileIcon";
 import ConfirmModal from "../ui/ConfirmModal";
 import CodeEditor from "../ui/CodeEditor";
+import { FindScope } from "../ui/FindScope";
 import DiffScrollArea from "../ui/DiffScrollArea";
 import vsCodeIcon from "../../assets/vscode.png";
 import { Diff } from "../../models/Diff.model";
@@ -507,12 +508,13 @@ export default function LocalChangeEditor(props: Props) {
         </div>
       </Show>
 
+      {/* Ctrl+F / Ctrl+H buscam em todos os trechos (ou no código completo) em edição. */}
+      <FindScope class="flex min-h-0 flex-1 flex-col">
       <DiffScrollArea class="flex-1" innerClass="p-2">
         <Show when={editing()} fallback={props.children}>
           <Show when={mode() === "hunks"} fallback={
             <CodeEditor
               fill
-              findReplace
               class="min-h-[200px] rounded-md border border-blue-300 dark:border-blue-900/60"
               value={fullText()}
               fileName={props.file}
@@ -589,6 +591,7 @@ export default function LocalChangeEditor(props: Props) {
           </Show>
         </Show>
       </DiffScrollArea>
+      </FindScope>
 
       <ConfirmModal
         isOpen={confirmDiscard() !== null}
