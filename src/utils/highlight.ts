@@ -1,5 +1,27 @@
 import { getExtension } from "./file";
 
+/**
+ * Strings em que a barra invertida escapa a aspa ("diz \"oi\"" é UMA string).
+ * Sem isso, a string terminava no primeiro \" e o resto da linha perdia a cor.
+ */
+const ESCAPED_DOUBLE = String.raw`"(?:[^"\\]|\\.)*"`;
+const ESCAPED_SINGLE = String.raw`'(?:[^'\\]|\\.)*'`;
+const ESCAPED_BACKTICK = "`(?:[^`\\\\]|\\\\.)*`";
+/** Linguagens em que "\" é um caractere comum e a aspa se escapa dobrando: 'It''s', "diz ""oi""". */
+const DOUBLED_DOUBLE = String.raw`"(?:[^"]|"")*"`;
+const DOUBLED_SINGLE = String.raw`'(?:[^']|'')*'`;
+const NO_BACKSLASH_ESCAPE_EXTENSIONS = ["asp", "vb", "vbs", "bas", "pas", "dpr", "dpk", "delphi", "sql", "bat", "cmd", "ps1", "psm1"];
+
+/** Regex de strings (aspas simples e duplas) de acordo com a linguagem. */
+export function stringRegexFor(ext: string): RegExp {
+    if (NO_BACKSLASH_ESCAPE_EXTENSIONS.includes(ext)) return new RegExp(`(${DOUBLED_DOUBLE}|${DOUBLED_SINGLE})`, "g");
+    // C#: @"C:\pasta\" e $@"..." não usam a barra como escape.
+    if (ext === "cs") return new RegExp(String.raw`((?:\$?@|@\$)"(?:[^"]|"")*"|${ESCAPED_DOUBLE}|${ESCAPED_SINGLE})`, "g");
+    // Rust: aspas simples só para caracteres ('a', '\n', '\u{1F600}'); senão o lifetime &'a vira string.
+    if (ext === "rs") return new RegExp(String.raw`(${ESCAPED_DOUBLE}|'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])')`, "g");
+    return new RegExp(`(${ESCAPED_DOUBLE}|${ESCAPED_SINGLE})`, "g");
+}
+
 const keywordMap: Record<string, string[]> = {
     js: ['const', 'let', 'async', 'await', 'return', 'export', 'import', 'from', 'default', 'function', 'class', 'if', 'else'],
     ts: ['const', 'let', 'async', 'await', 'return', 'type', 'interface', 'enum', 'readonly', 'public', 'private', 'protected',
@@ -90,20 +112,19 @@ const mdPatterns = [
 
 const jsonPatterns = [
     hunkHeaderPattern,
-    { 
-        name: "json-key", 
-        regex: /(".*?")(?=\s*:)/g, 
-        class: "text-blue-500 dark:text-sky-400 font-medium" 
-    },
-    { 
-        name: "json-comment", 
-        regex: /(?<!:)(\/\/.*)|(\/\*[\s\S]*?\*\/)/g, 
-        class: "text-green-500 italic" 
-    },
-    { 
-        name: "json-string-value", 
-        regex: /(?<!:)(?<=[:\[,]\s*)(".*?")|(?<=^\s*)(".*?")(?!\s*:)/g, 
-        class: "text-amber-600 dark:text-orange-400" 
+    // Comentários e strings na MESMA regra: quem começa primeiro ganha. Assim
+    // "https://x" não vira comentário e um \" dentro da string não a encerra.
+    {
+        name: "json-string-or-comment",
+        regex: new RegExp(`(${ESCAPED_DOUBLE})(\\s*:)?|(\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/)`, "g"),
+        formatter: (match: string, literal?: string, colon?: string) => {
+            if (!literal) return `<span class="text-green-500 italic">${match}</span>`;
+            if (colon) {
+                return `<span class="text-blue-500 dark:text-sky-400 font-medium">${literal}</span>`
+                    + colon.replace(":", `<span class="text-gray-500 dark:text-gray-400">:</span>`);
+            }
+            return `<span class="text-amber-600 dark:text-orange-400">${literal}</span>`;
+        },
     },
     { 
         name: "json-constant", 
@@ -136,7 +157,7 @@ const ymlPatterns = [
     // 3. Valores de String (entre aspas)
     { 
         name: "yml-string", 
-        regex: /(["'].*?["'])/g, 
+        regex: new RegExp(`(${ESCAPED_DOUBLE}|${DOUBLED_SINGLE})`, "g"), 
         class: "text-amber-600 dark:text-orange-400" 
     },
     // 4. Âncoras e Aliases (Muito comuns em YAML avançado: & e *)
@@ -242,7 +263,7 @@ const stylePatterns = [
     { name: "unit", regex: /\b(\d+(\.\d+)?)(px|rem|em|vh|vw|%|s|ms|fr|deg)\b/g, class: "text-orange-500" },
 
     // 7. Strings (em URLs ou content)
-    { name: "string", regex: /(["'`][^"'`]*["'`])/g, class: "text-amber-600 dark:text-orange-400" },
+    { name: "string", regex: new RegExp(`(${ESCAPED_DOUBLE}|${ESCAPED_SINGLE})`, "g"), class: "text-amber-600 dark:text-orange-400" },
 
     // 8. Pontuação Relevante
     { name: "punct", regex: /[{}();]/g, class: "text-gray-500" }
@@ -277,7 +298,7 @@ const graphqlPatterns = [
     // 5. Strings (Description Blocks ou valores)
     { 
         name: "gql-string", 
-        regex: /(""".*?"""|".*?")/gs, 
+        regex: new RegExp(`("""[\\s\\S]*?"""|${ESCAPED_DOUBLE})`, "g"), 
         class: "text-amber-600 dark:text-orange-400" 
     },
     // 6. Pontuação (Chaves, Parênteses, Colchetes e !)
@@ -498,12 +519,12 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
         // Strings
         { 
             name: "string-normal", 
-            regex: /(["'][^"']*["'])/g, 
+            regex: stringRegexFor(ext), 
             class: "text-amber-600 dark:text-orange-400" 
         },
         { 
             name: "template-literal", 
-            regex: /(`[^`]*`)/g, 
+            regex: new RegExp(`(${ESCAPED_BACKTICK})`, "g"), 
             formatter: (match: string) => {
                 if (!match.includes('${')) {
                     return `<span class="text-amber-600 dark:text-orange-400">${match}</span>`;
