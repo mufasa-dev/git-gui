@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { Branch, BranchFileContentResponse, BranchFileMetadataResponse } from "../models/Banch.model";
 import { Diff } from "../models/Diff.model";
 import { GitPullResult } from "../models/Pull.model";
@@ -88,6 +88,39 @@ export async function listDirectoryQuick(repoPath: string, branch: string, folde
     "list_directory",
     { repoPath, branch, folderPath }
   );
+}
+
+export type DirectoryCommitUpdate = { path: string; lastCommit: Commit | null };
+
+/**
+ * Último commit de cada item da pasta, entregue item por item em `onUpdate`
+ * conforme o git termina cada um. Um pedido novo no mesmo repositório cancela
+ * o anterior; nesse caso a Promise resolve com `false`.
+ */
+export async function streamDirectoryCommits(
+  repoPath: string,
+  branch: string,
+  folderPath: string,
+  onUpdate: (update: DirectoryCommitUpdate) => void,
+): Promise<boolean> {
+  const channel = new Channel<DirectoryCommitUpdate>();
+  channel.onmessage = onUpdate;
+  return await invoke<boolean>("stream_directory_commits", { repoPath, branch, folderPath, onUpdate: channel });
+}
+
+/** Interrompe o streaming de commits em andamento neste repositório. */
+export async function cancelDirectoryCommits(repoPath: string): Promise<void> {
+  await invoke("cancel_directory_commits", { repoPath });
+}
+
+/** Diff de um arquivo entre duas branches/revisões (`base` → `target`). */
+export async function getBranchFileDiff(repoPath: string, base: string, target: string, filePath: string): Promise<Diff> {
+  return await invoke<Diff>("get_branch_file_diff", { repoPath, base, target, filePath });
+}
+
+/** Lê uma imagem de uma revisão (`<branch>:<caminho>`) como data URL. */
+export async function loadGitImage(repoPath: string, branch: string, filePath: string): Promise<string> {
+  return await invoke<string>("load_git_image_base64", { repoPath, spec: `${branch}:${filePath}` });
 }
 
 export async function listDirectory(repoPath: string, branch: string, folderPath: string) {

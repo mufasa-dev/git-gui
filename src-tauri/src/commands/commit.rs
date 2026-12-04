@@ -658,3 +658,269 @@ pub fn list_directory_with_commits_blocking(
 
     Ok(entries)
 }
+
+// ── Streaming do último commit de cada item da pasta ────────────────────────
+
+/// Geração atual do streaming por repositório. Cada pedido novo incrementa a
+/// geração; os itens que ainda não foram processados de um pedido antigo são
+/// pulados (o usuário já saiu daquela pasta).
+type StreamGenerations = std::sync::Mutex<HashMap<String, u64>>;
+static DIRECTORY_STREAM_GENERATIONS: std::sync::OnceLock<StreamGenerations> = std::sync::OnceLock::new();
+
+fn stream_generations() -> &'static StreamGenerations {
+    DIRECTORY_STREAM_GENERATIONS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
+
+fn next_stream_generation(repo_path: &str) -> u64 {
+    let mut generations = stream_generations().lock().unwrap_or_else(|e| e.into_inner());
+    let generation = generations.get(repo_path).copied().unwrap_or(0) + 1;
+    generations.insert(repo_path.to_string(), generation);
+    generation
+}
+
+fn is_current_stream(repo_path: &str, generation: u64) -> bool {
+    stream_generations()
+        .lock()
+        .map(|generations| generations.get(repo_path).copied() == Some(generation))
+        .unwrap_or(false)
+}
+
+/// Interrompe o streaming em andamento do repositório (o usuário saiu da pasta).
+#[tauri::command]
+pub fn cancel_directory_commits(repo_path: String) {
+    next_stream_generation(&repo_path);
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryCommitUpdate {
+    path: String,
+    last_commit: Option<Commit>,
+}
+
+/// Calcula o último commit de cada item da pasta e envia cada resultado assim
+/// que fica pronto, pelo `on_update`. Devolve `false` se o pedido foi
+/// cancelado por outro mais novo do mesmo repositório.
+#[tauri::command]
+pub async fn stream_directory_commits(
+    repo_path: String,
+    branch: String,
+    folder_path: String,
+    on_update: tauri::ipc::Channel<DirectoryCommitUpdate>,
+) -> Result<bool, String> {
+    let generation = next_stream_generation(&repo_path);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = normalize_folder(&folder_path);
+        let cache_key = resolve_commit_sha(&repo_path, &branch)
+            .map(|sha| (repo_path.clone(), sha, folder.clone()));
+
+        if let Some(key) = &cache_key {
+            if let Some(cached) = directory_cache().lock().ok().and_then(|cache| cache.get(key).cloned()) {
+                for entry in cached {
+                    let _ = on_update.send(DirectoryCommitUpdate {
+                        path: entry.path,
+                        last_commit: entry.last_commit,
+                    });
+                }
+                return Ok(true);
+            }
+        }
+
+        let items = list_directory_items(&repo_path, &branch, &folder)?;
+        let mut entries: Vec<FileEntry> = build_entries(&folder, items)
+            .into_par_iter()
+            .map(|mut entry| {
+                if !is_current_stream(&repo_path, generation) {
+                    return entry;
+                }
+                entry.last_commit =
+                    get_last_commit_for_path_blocking(repo_path.clone(), branch.clone(), entry.path.clone())
+                        .unwrap_or(None);
+                let _ = on_update.send(DirectoryCommitUpdate {
+                    path: entry.path.clone(),
+                    last_commit: entry.last_commit.clone(),
+                });
+                entry
+            })
+            .collect();
+
+        if !is_current_stream(&repo_path, generation) {
+            return Ok(false);
+        }
+
+        sort_entries(&mut entries);
+        if let Some(key) = cache_key {
+            if let Ok(mut cache) = directory_cache().lock() {
+                if cache.len() >= DIRECTORY_CACHE_LIMIT {
+                    cache.clear();
+                }
+                cache.insert(key, entries);
+            }
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+// ── Comparar um arquivo entre duas branches ─────────────────────────────────
+
+const BRANCH_DIFF_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+fn validate_revision(revision: &str) -> Result<(), String> {
+    if revision.trim().is_empty() || revision.starts_with('-') {
+        return Err(format!("Revisão inválida: {}", revision));
+    }
+    Ok(())
+}
+
+/// Diff de um arquivo entre duas revisões (`git diff <base> <target> -- <arquivo>`),
+/// no mesmo formato de `get_commit_file_diff`.
+#[tauri::command]
+pub async fn get_branch_file_diff(
+    repo_path: String,
+    base: String,
+    target: String,
+    file_path: String,
+) -> Result<serde_json::Value, String> {
+    validate_revision(&base)?;
+    validate_revision(&target)?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = git_command(&repo_path)
+            .args(["diff", "--no-color", "--no-ext-diff", &base, &target, "--", &file_path])
+            .output()
+            .map_err(|error| error.to_string())?;
+
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        }
+
+        if output.stdout.len() > BRANCH_DIFF_MAX_BYTES {
+            return Ok(json!({
+                "diff": "",
+                "isPreviewable": false,
+                "truncated": true,
+                "size": output.stdout.len()
+            }));
+        }
+
+        let diff_text = String::from_utf8_lossy(&output.stdout).to_string();
+        let mut old_file = None;
+        let mut new_file = None;
+
+        if is_image_file(&file_path) && !diff_text.is_empty() {
+            let timestamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|error| error.to_string())?
+                .as_nanos();
+            let preview_dir = std::env::temp_dir()
+                .join("devbrook_branch_previews")
+                .join(format!("{}-{}", std::process::id(), timestamp));
+            fs::create_dir_all(&preview_dir).map_err(|error| error.to_string())?;
+
+            let extension = Path::new(&file_path)
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("img");
+            old_file = extract_revision_file(&repo_path, &base, &file_path, &preview_dir.join(format!("old.{}", extension)))?;
+            new_file = extract_revision_file(&repo_path, &target, &file_path, &preview_dir.join(format!("new.{}", extension)))?;
+        }
+
+        Ok(json!({
+            "diff": diff_text,
+            "oldFile": old_file,
+            "newFile": new_file
+        }))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod branch_diff_tests {
+    use super::validate_revision;
+
+    #[test]
+    fn rejects_option_like_revisions() {
+        assert!(validate_revision("main").is_ok());
+        assert!(validate_revision("origin/feature-x").is_ok());
+        assert!(validate_revision("--output=/tmp/x").is_err());
+        assert!(validate_revision("  ").is_err());
+    }
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use std::process::Command;
+    use std::sync::{Arc, Mutex};
+
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let status = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(status.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&status.stderr));
+    }
+
+    fn temp_repo() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("devbrook-stream-{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        git(&dir, &["init", "-q", "-b", "main"]);
+        git(&dir, &["config", "user.email", "t@t"]);
+        git(&dir, &["config", "user.name", "Tester"]);
+        fs::write(dir.join("README.md"), "# Oi\n").unwrap();
+        fs::write(dir.join("docs/guia.md"), "guia\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-qm", "primeiro"]);
+        fs::write(dir.join("app.txt"), "a\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-qm", "segundo"]);
+        git(&dir, &["checkout", "-qb", "feature"]);
+        fs::write(dir.join("app.txt"), "a\nb\n").unwrap();
+        git(&dir, &["commit", "-qam", "terceiro"]);
+        dir
+    }
+
+    #[test]
+    fn streams_each_entry_and_diffs_between_branches() {
+        let dir = temp_repo();
+        let repo = dir.to_string_lossy().to_string();
+
+        let received: Arc<Mutex<Vec<(String, Option<String>)>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = received.clone();
+        let channel = tauri::ipc::Channel::<DirectoryCommitUpdate>::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+                sink.lock().unwrap().push((
+                    value["path"].as_str().unwrap().to_string(),
+                    value["lastCommit"]["message"].as_str().map(str::to_string),
+                ));
+            }
+            Ok(())
+        });
+
+        let done = tauri::async_runtime::block_on(stream_directory_commits(repo.clone(), "feature".into(), "".into(), channel)).unwrap();
+        assert!(done);
+        let mut got = received.lock().unwrap().clone();
+        got.sort();
+        assert_eq!(got, vec![
+            ("README.md".into(), Some("primeiro".into())),
+            ("app.txt".into(), Some("terceiro".into())),
+            ("docs".into(), Some("primeiro".into())),
+        ]);
+
+        // Pedido cancelado: um pedido mais novo do mesmo repositório invalida a geração.
+        let generation = next_stream_generation(&repo);
+        assert!(is_current_stream(&repo, generation));
+        cancel_directory_commits(repo.clone());
+        assert!(!is_current_stream(&repo, generation));
+
+        let diff = tauri::async_runtime::block_on(get_branch_file_diff(repo.clone(), "main".into(), "feature".into(), "app.txt".into())).unwrap();
+        let text = diff["diff"].as_str().unwrap();
+        assert!(text.contains("+b"), "{}", text);
+        let same = tauri::async_runtime::block_on(get_branch_file_diff(repo.clone(), "main".into(), "feature".into(), "README.md".into())).unwrap();
+        assert_eq!(same["diff"].as_str().unwrap(), "");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}

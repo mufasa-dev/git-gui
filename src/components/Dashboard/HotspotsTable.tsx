@@ -189,11 +189,22 @@ export default function HotspotsTable(props: Props) {
             repoName={props.repo.name}
             repoPath={props.repo.path}
             selectedBranch={props.branch}
+            branchOptions={[]}
+            isCurrentBranch={false}
             selectedFilePath={selectedFilePath()}
+            isDirectory={false}
+            directoryEntries={[]}
+            directoryLoading={false}
+            directoryError={false}
+            readme={null}
+            loadReadmeImage={async () => ""}
+            onReadmeLink={() => {}}
             fileContent={fileContent()}
-            directoryContent={null}
+            fileLoading={fileContent() === null}
+            fileError={false}
             pathHistory={null}
             lastCommit={null}
+            lastCommitLoading={false}
             fileMeta={fileMeta()}
             isImage={isImage()}
             isBinary={isBinary()}
@@ -203,6 +214,11 @@ export default function HotspotsTable(props: Props) {
             onLoadMore={loadMoreFileContent}
             showHistory={false}
             setShowHistory={() => {}}
+            isEditing={false}
+            setIsEditing={() => {}}
+            onEditorDirtyChange={() => {}}
+            isComparing={false}
+            setIsComparing={() => {}}
             onFileClick={() => {}}
             onGoBack={() => {}}
             onSelectCommit={props.selectCommit}
@@ -213,4 +229,4 @@ export default function HotspotsTable(props: Props) {
       </Show>
     </div>
   );
-}
+}

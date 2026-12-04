@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { Repo } from "../../models/Repo.model";
 import { SearchableSelect, SearchableSelectOption } from "../ui/SearchableSelect";
 import { FolderTreeView } from "../ui/FolderTreeview";
@@ -9,6 +9,8 @@ interface FileSidebarProps {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   filteredFiles: { path: string; status: string }[];
+  /** A árvore de arquivos da branch ainda está carregando. */
+  loading?: boolean;
   selectedFilePath: string[];
   onBranchChange: (branch: string) => void;
   onFileClick: (path: string, isFile: boolean) => void;
@@ -72,6 +74,18 @@ export function FileSidebar(props: FileSidebarProps) {
           </div>
           
           <div class="flex-1 overflow-auto">
+            <Show when={props.loading}>
+              <div class="flex flex-col gap-2.5 p-3" aria-hidden="true">
+                <For each={[40, 56, 32, 48, 64, 36, 52, 44]}>
+                  {(width, index) => (
+                    <span
+                      class="block h-3 rounded bg-gray-300/70 dark:bg-gray-700/70 animate-pulse"
+                      style={{ width: `${width}%`, "margin-left": `${(index() % 3) * 12}px` }}
+                    />
+                  )}
+                </For>
+              </div>
+            </Show>
             <FolderTreeView 
               items={props.filteredFiles} 
               selected={props.selectedFilePath} 
@@ -87,4 +101,4 @@ export function FileSidebar(props: FileSidebarProps) {
       <div class="resize-bar-vertical" onMouseDown={() => props.setIsResizing(true)} />
     </>
   );
-}
+}

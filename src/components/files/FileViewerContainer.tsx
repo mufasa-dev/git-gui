@@ -1,4 +1,4 @@
-import { Show, For, Switch, Match } from "solid-js";
+import { Show, For, Switch, Match, createMemo } from "solid-js";
 import { Commit, FileEntry } from "../../models/Commit.model";
 import { Breadcrumb } from "../ui/Breadcrumb";
 import { getGravatarUrl } from "../../services/gravatarService";
@@ -7,18 +7,47 @@ import { formatRelativeDate } from "../../utils/date";
 import FileIcon from "../ui/FileIcon";
 import { formatSize } from "../../utils/file";
 import CodePreviewer from "../ui/CodePreviewer";
+import MarkdownViewer from "../ui/MarkdownViewer";
 import { openVsCode } from "../../services/openService";
 import { notify } from "../../utils/notifications";
+import { FileEditPanel } from "./FileEditPanel";
+import { BranchComparePanel } from "./BranchComparePanel";
+
+/** Item da pasta. `commitLoaded` fica false enquanto o último commit ainda está chegando. */
+export type DirectoryEntry = Omit<FileEntry, "lastCommit"> & {
+  lastCommit: Commit | null;
+  commitLoaded: boolean;
+};
+
+export type ReadmeState = {
+  path: string;
+  /** Pasta onde o README está (base dos caminhos relativos). */
+  folder: string;
+  content: string | null;
+  loading: boolean;
+};
 
 interface FileViewerContainerProps {
   repoName: string;
   repoPath: string;
   selectedBranch: string;
+  activeBranch?: string;
+  branchOptions: string[];
+  isCurrentBranch: boolean;
   selectedFilePath: string[];
+  isDirectory: boolean;
+  directoryEntries: DirectoryEntry[];
+  directoryLoading: boolean;
+  directoryError: boolean;
+  readme: ReadmeState | null;
+  loadReadmeImage: (path: string) => Promise<string>;
+  onReadmeLink: (path: string) => void;
   fileContent: string | null;
-  directoryContent: FileEntry[] | null;
+  fileLoading: boolean;
+  fileError: boolean;
   pathHistory: Commit[] | null;
   lastCommit: Commit | null;
+  lastCommitLoading: boolean;
   fileMeta: { size: number; lines: number | null } | null;
   isImage: boolean;
   isBinary: boolean;
@@ -28,6 +57,11 @@ interface FileViewerContainerProps {
   onLoadMore: () => void;
   showHistory: boolean;
   setShowHistory: (show: boolean) => void;
+  isEditing: boolean;
+  setIsEditing: (editing: boolean) => void;
+  onEditorDirtyChange: (dirty: boolean) => void;
+  isComparing: boolean;
+  setIsComparing: (comparing: boolean) => void;
   onFileClick: (path: string, isFile: boolean) => void;
   onGoBack: (currentPath: string) => void;
   onSelectCommit: (hash: string) => void;
@@ -35,13 +69,24 @@ interface FileViewerContainerProps {
   locale: any;
 }
 
-export function FileViewerContainer(props: FileViewerContainerProps) {
-  const getSelectedFileName = () => props.selectedFilePath.length > 0 ? props.selectedFilePath[0] : "text.png";
+const SKELETON_ROWS = [0, 1, 2, 3, 4, 5];
 
-  const getLocalFilePath = () => {
-    const filePath = props.selectedFilePath[0] || "";
-    return `${props.repoPath.replace(/[\\/]+$/, "")}/${filePath.replace(/^[\\/]+/, "")}`;
-  };
+function SkeletonBar(props: { class?: string }) {
+  return <span class={`block h-3 rounded bg-gray-300/70 dark:bg-gray-700/70 animate-pulse ${props.class ?? ""}`} />;
+}
+
+export function FileViewerContainer(props: FileViewerContainerProps) {
+  const currentPath = () => props.selectedFilePath[0] ?? "";
+  const fileName = () => currentPath() || "file.txt";
+  const isTextFile = () => !props.isImage && !props.isBinary && !props.previewLimited;
+  const showFileView = () => !props.isDirectory && !props.showHistory;
+  const canEdit = () => showFileView() && props.isCurrentBranch && isTextFile() && !props.fileLoading && !props.fileError;
+  const canCompare = () =>
+    showFileView() && !props.isCurrentBranch && !props.fileLoading && props.branchOptions.some((name) => name !== props.selectedBranch);
+  const readmeIsText = createMemo(() => /\.txt$/i.test(props.readme?.path ?? ""));
+
+  const getLocalFilePath = () =>
+    `${props.repoPath.replace(/[\\/]+$/, "")}/${currentPath().replace(/^[\\/]+/, "")}`;
 
   const handleOpenInVsCode = async () => {
     try {
@@ -52,180 +97,276 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
   };
 
   const handleCopyCode = async () => {
-    const content = props.fileContent || "";
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(content);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = content;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        const copied = document.execCommand("copy");
-        textarea.remove();
-        if (!copied) throw new Error("Não foi possível copiar o código.");
-      }
+      await navigator.clipboard.writeText(props.fileContent || "");
       notify.success(props.t('file').copy_code, props.t('file').code_copied);
     } catch (error) {
       notify.error(props.t('error').error, String(error));
     }
   };
 
+  const toolbarButton = "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 transition-colors";
+
   return (
-    <div class="flex-1 flex flex-col overflow-hidden pt-2 pb-2 pr-2 height-container">
+    <div class="flex-1 flex flex-col overflow-hidden pt-2 pb-2 pr-2 height-container min-w-0">
       <div class="flex-1 flex flex-col container-branch-list overflow-auto">
-        <Show when={props.fileContent !== null} fallback={
-          <div class="flex-1 flex items-center justify-center opacity-30 italic text-sm">
-            {props.t('file').select_file_branch} {props.selectedBranch}
+        {/* Cabeçalho: caminho + ações */}
+        <div class="flex items-center gap-2 pr-1">
+          <div class="min-w-0 flex-1">
+          <Show when={currentPath()} fallback={
+            <div class="flex items-center gap-2 px-2 py-1 text-sm font-semibold text-gray-700 dark:text-gray-200">
+              <i class="fa-solid fa-book text-gray-400"></i>{props.repoName}
+            </div>
+          }>
+            <Breadcrumb
+              path={currentPath()}
+              repoName={props.repoName}
+              onNavigate={(path) => props.onFileClick(path, false)}
+            />
+          </Show>
           </div>
-        }>
-          <div class="flex items-center pr-2">
-            <Show when={props.selectedFilePath[0]}>
-              <Breadcrumb 
-                path={props.selectedFilePath[0] || ''} 
-                repoName={props.repoName} 
-                onNavigate={(path) => props.onFileClick(path, false)} 
-              />
-              <div class="ml-auto flex items-center gap-1">
-                <Show when={!props.showHistory && !props.directoryContent}>
-                  <button
-                    class="bg-transparent border-0 px-2 py-1 hover:text-blue-500"
-                    title={props.t('file').open_in_vscode}
-                    aria-label={props.t('file').open_in_vscode}
-                    onClick={handleOpenInVsCode}
-                  >
-                    <i class="fa-solid fa-code"></i>
-                  </button>
-                  <Show when={!props.isImage && !props.isBinary && !props.previewLimited}>
-                    <button
-                      class="bg-transparent border-0 px-2 py-1 hover:text-blue-500"
-                      title={props.t('file').copy_code}
-                      aria-label={props.t('file').copy_code}
-                      onClick={handleCopyCode}
-                    >
-                      <i class="fa-regular fa-copy"></i>
-                    </button>
-                  </Show>
-                </Show>
-                <button
-                  class="bg-transparent border-0 px-2 py-1 hover:text-blue-500 flex items-center"
-                  onClick={() => props.setShowHistory(!props.showHistory)}
-                >
-                  <Show when={!props.showHistory} fallback={<><i class="fa-solid fa-folder mr-2"></i> {props.t('file').files}</>}>
-                    <i class="fa-solid fa-clock-rotate-left mr-2" /> {props.t('file').history}
-                  </Show>
+          <div class="ml-auto flex shrink-0 items-center gap-1">
+            <Show when={canEdit() && !props.isEditing}>
+              <button class={toolbarButton} onClick={() => { props.setIsComparing(false); props.setIsEditing(true); }} title={props.t('file').edit_hint}>
+                <i class="fa-solid fa-pen"></i><span>{props.t('file').edit}</span>
+              </button>
+            </Show>
+            <Show when={canCompare() && !props.isComparing}>
+              <button class={toolbarButton} onClick={() => props.setIsComparing(true)}>
+                <i class="fa-solid fa-code-compare"></i><span>{props.t('file').compare}</span>
+              </button>
+            </Show>
+            <Show when={showFileView() && !props.isEditing}>
+              <button class={toolbarButton} title={props.t('file').open_in_vscode} aria-label={props.t('file').open_in_vscode} onClick={handleOpenInVsCode}>
+                <i class="fa-solid fa-code"></i>
+              </button>
+              <Show when={isTextFile() && props.fileContent}>
+                <button class={toolbarButton} title={props.t('file').copy_code} aria-label={props.t('file').copy_code} onClick={handleCopyCode}>
+                  <i class="fa-regular fa-copy"></i>
                 </button>
-              </div>
+              </Show>
+            </Show>
+            <Show when={currentPath() && !props.isEditing}>
+              <button class={toolbarButton} onClick={() => props.setShowHistory(!props.showHistory)}>
+                <Show when={!props.showHistory} fallback={<><i class="fa-solid fa-folder"></i><span>{props.t('file').files}</span></>}>
+                  <i class="fa-solid fa-clock-rotate-left" /><span>{props.t('file').history}</span>
+                </Show>
+              </button>
             </Show>
           </div>
+        </div>
 
-          {/* Último Commit */}
-          <Show when={props.lastCommit && !props.showHistory}>
-            <div class="px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-xl text-xs font-mono flex items-center gap-2">
+        {/* Último commit do caminho */}
+        <Show when={!props.showHistory && (props.lastCommitLoading || props.lastCommit)}>
+          <div class="px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-xl text-xs flex items-center gap-2 min-h-[38px]">
+            <Show when={!props.lastCommitLoading && props.lastCommit} fallback={
+              <>
+                <span class="h-[18px] w-[18px] rounded-full bg-gray-300/70 dark:bg-gray-700/70 animate-pulse" />
+                <SkeletonBar class="w-24" />
+                <SkeletonBar class="w-72" />
+                <SkeletonBar class="ml-auto w-28" />
+              </>
+            }>
               <img src={getGravatarUrl(props.lastCommit?.email || '', 80)} alt={props.lastCommit?.author} class="w-[18px] h-[18px] rounded-full shadow-sm" />
-              <b class="text-sm font-mono">{props.lastCommit?.author}</b>
+              <b class="text-sm">{props.lastCommit?.author}</b>
               <span class="truncate clicked_label" onClick={() => props.onSelectCommit(props.lastCommit?.hash || '')}>
                 <CommitMessage message={props.lastCommit?.message || ''} />
               </span>
-              <span class="ml-auto clicked_label" onClick={() => props.onSelectCommit(props.lastCommit?.hash || '')}>
+              <span class="ml-auto font-mono clicked_label" onClick={() => props.onSelectCommit(props.lastCommit?.hash || '')}>
                 {props.lastCommit?.hash.slice(0, 7)}
               </span>
-              <div class="text-xs w-[220px] text-right truncate">{formatRelativeDate(props.lastCommit?.date || '', props.t, props.locale)}</div>
-            </div>
-          </Show>
+              <div class="text-xs w-[180px] text-right truncate text-gray-500 dark:text-gray-400">{formatRelativeDate(props.lastCommit?.date || '', props.t, props.locale)}</div>
+            </Show>
+          </div>
+        </Show>
 
-          {/* Lista de Diretórios */}
-          <Show when={props.directoryContent && !props.showHistory}>
-            <div class="overflow-auto rounded-lg border border-gray-300 dark:border-gray-700">
-              <table class="w-full text-left border-collapse table-striped">
-                <thead class="sticky top-0 left-0">
-                  <tr class="border-b border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-700">
-                    <th class="p-2 font-semibold">{props.t('common').name}</th>
-                    <th class="p-2 font-semibold">{props.t('commits').last_commit}</th>
-                    <th class="p-2 font-semibold text-right">{props.t('commits').commit_date}</th>
+        {/* Pasta */}
+        <Show when={props.isDirectory && !props.showHistory}>
+          <div class="overflow-auto rounded-xl border border-gray-300 dark:border-gray-700 shrink-0">
+            <table class="w-full text-left border-collapse table-striped">
+              <thead class="sticky top-0 left-0 z-10">
+                <tr class="border-b border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-700">
+                  <th class="p-2 font-semibold whitespace-nowrap">{props.t('common').name}</th>
+                  <th class="p-2 font-semibold">{props.t('commits').last_commit}</th>
+                  <th class="p-2 font-semibold text-right whitespace-nowrap">{props.t('commits').commit_date}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <Show when={currentPath()}>
+                  <tr class="cursor-pointer" onClick={() => props.onGoBack(currentPath())}>
+                    <td class="p-2" colspan={3}>
+                      <div class="flex items-center gap-2"><i class="fa text-yellow-600 fa-folder"></i><span>..</span></div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  <Show when={props.selectedFilePath[0]}>
-                    <tr onClick={() => props.onGoBack(props.selectedFilePath[0])}>
-                      <td class="p-2" colspan={3}>
-                        <div class="flex items-center gap-2"><i class="fa text-yellow-600 fa-folder"></i><span>...</span></div>
-                      </td>
-                    </tr>
-                  </Show>
-                  <For each={props.directoryContent}>
-                    {(d) => (
-                      <tr onClick={() => props.onFileClick(d.path, !d.isDir)}>
-                        <td class="p-2 flex items-center gap-2">
-                          {d.isDir ? <i class="fa text-yellow-600 fa-folder"></i> : <FileIcon fileName={d.name} />}
-                          <span class="truncate max-w-[200px]">{d.name}</span>
-                        </td>
-                        <td class="p-2 text-gray-400 text-sm italic"><CommitMessage message={d.lastCommit?.message || ''} /></td>
-                        <td class="p-2 text-gray-500 dark:text-gray-400 text-xs text-right">
-                          {d.lastCommit?.date ? formatRelativeDate(d.lastCommit.date, props.t, props.locale) : '--'}
-                        </td>
+                </Show>
+                <Show when={props.directoryLoading}>
+                  <For each={SKELETON_ROWS}>
+                    {(row) => (
+                      <tr>
+                        <td class="p-2"><SkeletonBar class={row % 2 ? "w-28" : "w-40"} /></td>
+                        <td class="p-2"><SkeletonBar class={row % 3 ? "w-64" : "w-48"} /></td>
+                        <td class="p-2"><SkeletonBar class="ml-auto w-20" /></td>
                       </tr>
                     )}
                   </For>
-                </tbody>
-              </table>
-            </div>
-          </Show>
-
-          {/* Visualizador de Arquivo */}
-          <Show when={props.fileContent !== null && !props.showHistory && !props.directoryContent}>
-            <div class={`border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 flex flex-col min-h-[300px] ${(props.isImage || props.isBinary || props.previewLimited) ? "items-center justify-center overflow-auto" : ""}`}>
-              <div class={`bg-gray-300 dark:bg-gray-700 p-2 w-full rounded-t-xl flex items-center gap-2 ${(props.isImage || props.isBinary || props.previewLimited) && 'mb-auto'}`}>
-                <FileIcon fileName={getSelectedFileName()} />
-                <Show when={!props.isImage && !props.isBinary && !props.previewLimited}>
-                  <b>{(props.fileMeta?.lines || 0)} {props.t('file').lines}</b><span>-</span>
                 </Show>
-                <span>{formatSize(props.fileMeta?.size || 0)}</span>
-              </div>
+                <Show when={props.directoryError}>
+                  <tr><td class="p-4 text-sm text-red-500" colspan={3}>{props.t('file').folder_load_error}</td></tr>
+                </Show>
+                <For each={props.directoryEntries}>
+                  {(entry) => (
+                    <tr class="cursor-pointer" onClick={() => props.onFileClick(entry.path, !entry.isDir)}>
+                      <td class="p-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                          {entry.isDir ? <i class="fa text-yellow-600 fa-folder"></i> : <FileIcon fileName={entry.name} />}
+                          <span class="truncate max-w-[260px]">{entry.name}</span>
+                        </div>
+                      </td>
+                      <td class="p-2 text-gray-500 dark:text-gray-400 text-sm max-w-0 w-full">
+                        <Show when={entry.commitLoaded} fallback={<SkeletonBar class="w-56 max-w-full" />}>
+                          <span class="block truncate"><CommitMessage message={entry.lastCommit?.message || ''} /></span>
+                        </Show>
+                      </td>
+                      <td class="p-2 text-gray-500 dark:text-gray-400 text-xs text-right whitespace-nowrap">
+                        <Show when={entry.commitLoaded} fallback={<SkeletonBar class="ml-auto w-20" />}>
+                          {entry.lastCommit?.date ? formatRelativeDate(entry.lastCommit.date, props.t, props.locale) : '--'}
+                        </Show>
+                      </td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </div>
 
-              <Switch>
-                <Match when={props.isBinary || props.previewLimited}>
-                  <div class="p-20 flex flex-col items-center justify-center text-center gap-4 mb-auto">
-                    <i class="fa-solid fa-file-circle-exclamation text-6xl opacity-20"></i>
-                    <div>
-                      <p class="text-lg font-semibold">{props.t('file').preview_unavailable}</p>
-                      <p class="text-sm opacity-60">
-                        {props.previewLimited && !props.isBinary
-                          ? props.t('file').preview_limited
-                          : props.t('file').cannot_see_ext.replace('{{ext}}', props.selectedFilePath[0]?.split('.').pop()?.toUpperCase() || '')}
-                      </p>
+          {/* README da pasta */}
+          <Show when={props.readme}>
+            {(readme) => (
+              <section class="rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 shrink-0">
+                <header class="flex items-center gap-2 border-b border-gray-300 dark:border-gray-700 px-4 py-2.5 text-sm">
+                  <i class="fa-solid fa-book-open text-gray-400"></i>
+                  <button class="font-medium hover:text-blue-500 hover:underline" onClick={() => props.onFileClick(readme().path, true)}>
+                    {readme().path.split("/").pop()}
+                  </button>
+                </header>
+                <div class="px-6 py-5 select-text">
+                  <Show when={!readme().loading} fallback={
+                    <div class="flex flex-col gap-3">
+                      <SkeletonBar class="h-6 w-64" />
+                      <SkeletonBar class="w-full" />
+                      <SkeletonBar class="w-5/6" />
+                      <SkeletonBar class="w-2/3" />
                     </div>
-                  </div>
-                </Match>
-                <Match when={props.isImage}>
-                  <div class="p-8 flex flex-col items-center gap-4 mb-auto">
-                    <div class="bg-checkered p-4 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg shadow-black/20">
-                      <img src={props.fileContent!} alt="Preview" class="max-w-full max-h-[500px] object-contain" />
-                    </div>
-                  </div>
-                </Match>
-                <Match when={!props.isImage && !props.isBinary && !props.previewLimited}>
-                  <CodePreviewer
-                    fileName={getSelectedFileName()}
-                    content={props.fileContent || ''}
-                    hasMore={props.hasMoreContent}
-                    isLoadingMore={props.isLoadingMore}
-                    onLoadMore={props.onLoadMore}
-                  />
-                </Match>
-              </Switch>
-            </div>
+                  }>
+                    <Show when={!readmeIsText()} fallback={
+                      <pre class="whitespace-pre-wrap text-sm font-mono">{readme().content}</pre>
+                    }>
+                      <MarkdownViewer
+                        content={readme().content || ""}
+                        localBase={readme().folder}
+                        loadLocalImage={props.loadReadmeImage}
+                        onLocalLink={props.onReadmeLink}
+                      />
+                    </Show>
+                  </Show>
+                </div>
+              </section>
+            )}
           </Show>
+        </Show>
 
-          {/* Histórico do Arquivo */}
-          <Show when={props.showHistory && props.pathHistory}>
-            <div class="mt-4 border border-gray-300 dark:border-gray-700 rounded-xl overflow-auto">
-              <div class="flex items-center bg-gray-200 dark:bg-gray-700 rounded-t-xl p-2 mb-2">
-                <i class="fa-solid fa-clock-rotate-left mr-2" /> {props.t('file').commit_history}
+        {/* Arquivo */}
+        <Show when={showFileView()}>
+          <Switch>
+            <Match when={props.isEditing}>
+              <FileEditPanel
+                repoPath={props.repoPath}
+                filePath={currentPath()}
+                branchContent={props.hasMoreContent ? null : props.fileContent}
+                onDirtyChange={props.onEditorDirtyChange}
+                onClose={() => props.setIsEditing(false)}
+                t={props.t}
+              />
+            </Match>
+            <Match when={props.isComparing}>
+              <BranchComparePanel
+                repoPath={props.repoPath}
+                filePath={currentPath()}
+                branch={props.selectedBranch}
+                branchOptions={props.branchOptions}
+                defaultBase={props.activeBranch}
+                onClose={() => props.setIsComparing(false)}
+                t={props.t}
+              />
+            </Match>
+            <Match when={true}>
+              <div class={`border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 flex flex-col min-h-[300px] ${!isTextFile() ? "items-center justify-center overflow-auto" : ""}`}>
+                <div class={`bg-gray-300 dark:bg-gray-700 p-2 w-full rounded-t-xl flex items-center gap-2 text-sm ${!isTextFile() ? 'mb-auto' : ''}`}>
+                  <FileIcon fileName={fileName()} />
+                  <Show when={!props.fileLoading} fallback={<SkeletonBar class="w-32" />}>
+                    <Show when={isTextFile()}>
+                      <b>{(props.fileMeta?.lines || 0)} {props.t('file').lines}</b><span>-</span>
+                    </Show>
+                    <span>{formatSize(props.fileMeta?.size || 0)}</span>
+                  </Show>
+                </div>
+
+                <Switch>
+                  <Match when={props.fileLoading}>
+                    <div class="w-full p-4 flex flex-col gap-2.5">
+                      <For each={[0, 1, 2, 3, 4, 5, 6, 7]}>
+                        {(row) => <SkeletonBar class={["w-1/3", "w-2/3", "w-1/2", "w-3/4", "w-5/12", "w-2/3", "w-1/4", "w-1/2"][row]} />}
+                      </For>
+                    </div>
+                  </Match>
+                  <Match when={props.fileError}>
+                    <div class="p-12 text-center text-sm text-red-500 mb-auto">{props.t('error').load_file}</div>
+                  </Match>
+                  <Match when={props.isBinary || props.previewLimited}>
+                    <div class="p-20 flex flex-col items-center justify-center text-center gap-4 mb-auto">
+                      <i class="fa-solid fa-file-circle-exclamation text-6xl opacity-20"></i>
+                      <div>
+                        <p class="text-lg font-semibold">{props.t('file').preview_unavailable}</p>
+                        <p class="text-sm opacity-60">
+                          {props.previewLimited && !props.isBinary
+                            ? props.t('file').preview_limited
+                            : props.t('file').cannot_see_ext.replace('{{ext}}', currentPath().split('.').pop()?.toUpperCase() || '')}
+                        </p>
+                      </div>
+                    </div>
+                  </Match>
+                  <Match when={props.isImage}>
+                    <div class="p-8 flex flex-col items-center gap-4 mb-auto">
+                      <div class="bg-checkered p-4 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg shadow-black/20">
+                        <img src={props.fileContent!} alt="Preview" class="max-w-full max-h-[500px] object-contain" />
+                      </div>
+                    </div>
+                  </Match>
+                  <Match when={true}>
+                    <CodePreviewer
+                      fileName={fileName()}
+                      content={props.fileContent || ''}
+                      hasMore={props.hasMoreContent}
+                      isLoadingMore={props.isLoadingMore}
+                      onLoadMore={props.onLoadMore}
+                    />
+                  </Match>
+                </Switch>
               </div>
-              <div class="p-2">
+            </Match>
+          </Switch>
+        </Show>
+
+        {/* Histórico */}
+        <Show when={props.showHistory}>
+          <div class="border border-gray-300 dark:border-gray-700 rounded-xl overflow-auto">
+            <div class="flex items-center bg-gray-200 dark:bg-gray-700 rounded-t-xl p-2 mb-2">
+              <i class="fa-solid fa-clock-rotate-left mr-2" /> {props.t('file').commit_history}
+            </div>
+            <div class="p-2">
+              <Show when={props.pathHistory} fallback={
+                <div class="flex flex-col gap-3 p-2"><SkeletonBar class="w-2/3" /><SkeletonBar class="w-1/2" /><SkeletonBar class="w-3/5" /></div>
+              }>
                 <For each={props.pathHistory}>
                   {(c) => (
                     <div class="cm-commit-item" onClick={() => props.onSelectCommit(c.hash)}>
@@ -239,9 +380,9 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                     </div>
                   )}
                 </For>
-              </div>
+              </Show>
             </div>
-          </Show>
+          </div>
         </Show>
       </div>
     </div>

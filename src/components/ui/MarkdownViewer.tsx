@@ -6,21 +6,58 @@ import { renderMarkdown, type MarkdownRepoContext } from "../../utils/markdown";
 export default function MarkdownViewer(props: {
   content: string | undefined;
   class?: string;
-  /** Repositório de origem, para resolver imagens e links relativos. */
+  /** Repositório do GitHub de origem, para resolver imagens e links relativos. */
   repo?: MarkdownRepoContext;
+  /**
+   * Pasta (no repositório local) de onde vem o Markdown. Com ela, imagens e
+   * links relativos passam a ser resolvidos pelo app em vez de pelo GitHub.
+   */
+  localBase?: string;
+  /** Carrega uma imagem do repositório local (caminho a partir da raiz). */
+  loadLocalImage?: (path: string) => Promise<string>;
+  /** Link relativo para outro arquivo/pasta do repositório local. */
+  onLocalLink?: (path: string) => void;
 }) {
-  const cleanHtml = createMemo(() => renderMarkdown(props.content || "", props.repo));
+  const cleanHtml = createMemo(() =>
+    renderMarkdown(
+      props.content || "",
+      props.repo,
+      props.localBase !== undefined ? { baseDir: props.localBase } : undefined,
+    ),
+  );
 
   // Links abrem no navegador do sistema (nunca dentro do app). Âncoras (#)
   // continuam rolando a página normalmente.
   const handleClick = (event: MouseEvent) => {
     const anchor = (event.target as HTMLElement | null)?.closest("a");
     if (!anchor) return;
+
+    const localPath = anchor.getAttribute("data-local-href");
+    if (localPath !== null) {
+      event.preventDefault();
+      props.onLocalLink?.(localPath);
+      return;
+    }
+
     const href = anchor.getAttribute("href");
     if (!href || href.startsWith("#")) return;
     event.preventDefault();
     void invoke("open_browser", { url: href }).catch((error) => {
       console.error("Não foi possível abrir o link:", href, error);
+    });
+  };
+
+  const loadLocalImages = (container: HTMLElement) => {
+    const loader = props.loadLocalImage;
+    if (!loader) return;
+    container.querySelectorAll<HTMLImageElement>("img[data-local-src]").forEach((img) => {
+      const path = img.getAttribute("data-local-src");
+      if (!path) return;
+      loader(path)
+        .then((src) => {
+          if (img.isConnected) img.src = src;
+        })
+        .catch(() => img.remove());
     });
   };
 
@@ -59,6 +96,7 @@ export default function MarkdownViewer(props: {
   createEffect(() => {
     if (cleanHtml() && containerRef) {
       queueMicrotask(() => {
+        loadLocalImages(containerRef!);
         loadAuthenticatedImages(containerRef!);
       });
     }
