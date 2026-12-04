@@ -84,6 +84,27 @@ import jpIcon from "../../assets/flags/jp.png";
 import packageIcon from "../../assets/package.png";
 import defaultIcon from "../../assets/file.png";
 import alertIcon from "../../assets/alert.png";
+import claudeIcon from "../../assets/claude.png";
+
+/** Arquivos que só existem por causa do Claude (Claude Code, Agent Skills, Claude Desktop). */
+const CLAUDE_FILES = new Set([
+  "claude.md",                  // memória do projeto no Claude Code
+  "claude.local.md",            // memória local (fora do git)
+  "skill.md",                   // Agent Skills
+  ".mcp.json",                  // servidores MCP do projeto no Claude Code
+  "claude_desktop_config.json", // configuração do Claude Desktop
+]);
+
+/** Pasta de configuração do Claude Code (settings, commands, agents, skills, hooks). */
+export const CLAUDE_FOLDER = ".claude";
+
+export function isClaudeFile(fileName: string): boolean {
+  const path = fileName.replace(/\\/g, "/").toLowerCase();
+  const name = path.split("/").pop() || "";
+  return CLAUDE_FILES.has(name) || path.startsWith(`${CLAUDE_FOLDER}/`) || path.includes(`/${CLAUDE_FOLDER}/`);
+}
+
+export { claudeIcon };
 
 type FileIconProps = {
   fileName: string;
@@ -97,6 +118,7 @@ export default function FileIcon(props: FileIconProps) {
     const ext = name.split('.').pop();
 
     // Checagem por nome exato
+    if (isClaudeFile(props.fileName)) return claudeIcon;
     if (name === 'dockerfile') return dockerIcon;
     if (name === 'jenkinsfile') return jenkinsIcon;
     if (name === 'makefile') return makefileIcon;

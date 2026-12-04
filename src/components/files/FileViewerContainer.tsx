@@ -4,7 +4,7 @@ import { Breadcrumb } from "../ui/Breadcrumb";
 import { getGravatarUrl } from "../../services/gravatarService";
 import CommitMessage from "../ui/CommitMessage";
 import { formatRelativeDate } from "../../utils/date";
-import FileIcon from "../ui/FileIcon";
+import FileIcon, { CLAUDE_FOLDER, claudeIcon } from "../ui/FileIcon";
 import { formatSize } from "../../utils/file";
 import CodePreviewer from "../ui/CodePreviewer";
 import MarkdownViewer from "../ui/MarkdownViewer";
@@ -220,7 +220,11 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                     <tr class="cursor-pointer" onClick={() => props.onFileClick(entry.path, !entry.isDir)}>
                       <td class="p-2">
                         <div class="flex items-center gap-2 min-w-0">
-                          {entry.isDir ? <i class="fa text-yellow-600 fa-folder"></i> : <FileIcon fileName={entry.name} />}
+                          {entry.isDir
+                            ? (entry.name.toLowerCase() === CLAUDE_FOLDER
+                              ? <img src={claudeIcon} alt="" class="h-4 w-4" />
+                              : <i class="fa text-yellow-600 fa-folder"></i>)
+                            : <FileIcon fileName={entry.path} />}
                           <span class="truncate max-w-[260px]">{entry.name}</span>
                         </div>
                       </td>

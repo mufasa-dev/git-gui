@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import FileIcon from "./FileIcon";
+import FileIcon, { CLAUDE_FOLDER, claudeIcon } from "./FileIcon";
 import alertIcon from '../../assets/alert.png';
 
 type ChangeItem = {
@@ -211,7 +211,9 @@ function TreeNode(props: {
               <i class="fa-solid" classList={{ 'fa-caret-down': open(), 'fa-caret-right': !open() }}></i>
             </span>
             <span title={props.name} class="truncate">
-              <i class="fa text-yellow-600" classList={{ 'fa-folder-open': open(), 'fa-folder': !open() }}></i> {props.name}
+              {props.name.toLowerCase() === CLAUDE_FOLDER
+                ? <img src={claudeIcon} alt="" class="mr-0.5 inline h-4 w-4 align-[-2px]" />
+                : <i class="fa text-yellow-600" classList={{ 'fa-folder-open': open(), 'fa-folder': !open() }}></i>} {props.name}
             </span>
           </>
         )}
