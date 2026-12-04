@@ -14,7 +14,7 @@ import pushIcon from "../../assets/push_silver.png";
 import packageIcon from "../../assets/package.png";
 import newWindowIcon from "../../assets/terminal_silver.png";
 import branchIcon from "../../assets/branch.png";
-import alertIcon from "../../assets/alert_silver.png";
+import alertIcon from "../../assets/alert.png";
 import { open } from "@tauri-apps/plugin-dialog";
 import { path } from "@tauri-apps/api";
 import Dialog from "../ui/Dialog";

@@ -32,11 +32,11 @@ const ECOSYSTEM_NAMES: Record<string, string> = {
 };
 
 /** Rótulo curto do gerenciador de pacotes, usado na lista quando há mais de um. */
-const ECOSYSTEM_TAG: Record<string, string> = { node: "npm", dotnet: "NuGet" };
+const ECOSYSTEM_TAG: Record<string, string> = { node: "npm", dotnet: "NuGet", rust: "crates.io" };
 
 const ecosystemName = (id?: string | null) => (id ? ECOSYSTEM_NAMES[id] ?? id : "");
 
-const SEVERITY_ORDER: VulnerabilitySeverity[] = ["critical", "high", "medium", "low"];
+const SEVERITY_ORDER: VulnerabilitySeverity[] = ["critical", "high", "medium", "low", "unknown"];
 
 const SEVERITY_STYLE: Record<VulnerabilitySeverity, { card: string; badge: string; dot: string }> = {
   critical: {
@@ -58,6 +58,11 @@ const SEVERITY_STYLE: Record<VulnerabilitySeverity, { card: string; badge: strin
     card: "border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200",
     badge: "bg-blue-500 text-white",
     dot: "bg-blue-500",
+  },
+  unknown: {
+    card: "border-purple-300 bg-purple-50 text-purple-800 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-200",
+    badge: "bg-purple-500 text-white",
+    dot: "bg-purple-500",
   },
   info: {
     card: "border-gray-300 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300",
@@ -81,7 +86,12 @@ export default function VulnerabilitiesModal(props: Props) {
   const [checkedAt, setCheckedAt] = createSignal<Date | null>(null);
 
   const severityLabel = (s: VulnerabilitySeverity) => tv()[`severity_${s}` as const];
-  const itemKey = (i: VulnerabilityItem) => `${i.ecosystem}:${i.package}`;
+  const itemKey = (i: VulnerabilityItem) => `${i.ecosystem}:${i.package}:${i.kind ?? ""}`;
+  const kindLabel = (kind: string) =>
+    (tv() as Record<string, string>)[`kind_${kind}`] ?? kind;
+  /** Cards de severidade: "sem nota" só aparece quando há algum. */
+  const visibleSeverities = () =>
+    SEVERITY_ORDER.filter(sev => sev !== "unknown" || (report()?.summary.unknown ?? 0) > 0);
 
   const run = async () => {
     const path = props.repoPath;
@@ -109,7 +119,7 @@ export default function VulnerabilitiesModal(props: Props) {
 
   const runs = () => report()?.runs ?? [];
   const okRuns = () => runs().filter(r => r.status === "ok");
-  const hasNode = () => runs().some(r => r.ecosystem === "node");
+  const hasNode = () => okRuns().some(r => r.ecosystem === "node");
   const okEcosystems = createMemo(() => [...new Set(okRuns().map(r => r.ecosystem))]);
   const multiEcosystem = () => okEcosystems().length > 1;
 
@@ -131,9 +141,12 @@ export default function VulnerabilitiesModal(props: Props) {
     switch (r.status) {
       case "tool_missing":
         return { ...base, icon: "fa-solid fa-screwdriver-wrench", title: tv().tool_missing_title,
-          text: r.ecosystem === "dotnet" ? tv().tool_missing_dotnet : tv().tool_missing_node };
+          text: r.ecosystem === "dotnet" ? tv().tool_missing_dotnet
+            : r.ecosystem === "rust" ? tv().tool_missing_rust
+            : tv().tool_missing_node };
       case "missing_lockfile":
-        return { ...base, icon: "fa-solid fa-file-circle-question", title: tv().missing_lockfile_title, text: tv().missing_lockfile };
+        return { ...base, icon: "fa-solid fa-file-circle-question", title: tv().missing_lockfile_title,
+          text: r.ecosystem === "rust" ? tv().missing_lockfile_rust : tv().missing_lockfile };
       case "missing_restore":
         return { ...base, icon: "fa-solid fa-box-open", title: tv().missing_restore_title, text: tv().missing_restore };
       case "outdated_tool":
@@ -169,7 +182,13 @@ export default function VulnerabilitiesModal(props: Props) {
     if (!r) return [] as Message[];
     const general = noRunMessage(r);
     if (general) return [general];
-    return r.runs.map(runMessage).filter((m): m is Message => m !== null);
+    // Pasta sem lockfile (ex.: um projeto antigo com package.json solto) não é
+    // relevante quando outra análise deu certo: só avisa se nada mais rodou.
+    const anyOk = r.runs.some(run => run.status === "ok");
+    return r.runs
+      .filter(run => !(anyOk && run.status === "missing_lockfile"))
+      .map(runMessage)
+      .filter((m): m is Message => m !== null);
   });
 
   const runLabel = (r: VulnerabilityRun) => (r.target === "." ? r.tool ?? r.ecosystem : `${r.tool ?? r.ecosystem} · ${r.target}`);
@@ -268,8 +287,8 @@ export default function VulnerabilitiesModal(props: Props) {
 
                 {/* Resultado */}
                 <Show when={okRuns().length > 0}>
-                  <div class="grid grid-cols-4 gap-3">
-                    <For each={SEVERITY_ORDER}>
+                  <div class={`grid gap-3 ${visibleSeverities().length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
+                    <For each={visibleSeverities()}>
                       {(sev) => (
                         <button
                           class={`rounded-lg border p-3 text-left transition ${SEVERITY_STYLE[sev].card} ${filter() === sev ? "ring-2 ring-offset-1 ring-current dark:ring-offset-gray-800" : "hover:brightness-95"} ${filter() && filter() !== sev ? "opacity-50" : ""}`}
@@ -299,7 +318,7 @@ export default function VulnerabilitiesModal(props: Props) {
                               class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/40"
                               onClick={() => toggle(itemKey(item))}
                             >
-                              <span class={`w-16 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-bold uppercase ${SEVERITY_STYLE[item.severity].badge}`}>
+                              <span class={`w-[4.75rem] shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-center text-[10px] font-bold uppercase ${SEVERITY_STYLE[item.severity].badge}`}>
                                 {severityLabel(item.severity)}
                               </span>
                               <span class="truncate font-mono font-semibold">{item.package}</span>
@@ -311,6 +330,11 @@ export default function VulnerabilitiesModal(props: Props) {
                               <span class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600 dark:bg-gray-700 dark:text-gray-300">
                                 {item.isDirect ? tv().direct : tv().transitive}
                               </span>
+                              <Show when={item.kind}>
+                                <span class="shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-gray-600 dark:text-gray-200">
+                                  {kindLabel(item.kind!)}
+                                </span>
+                              </Show>
                               <span class="ml-auto shrink-0 text-xs">
                                 <Show when={item.fixAvailable === null && item.installedVersion}>
                                   <span class="font-mono text-gray-500 dark:text-gray-400">{item.installedVersion}</span>
@@ -383,9 +407,28 @@ export default function VulnerabilitiesModal(props: Props) {
                       <Show when={okEcosystems().includes("dotnet")}>
                         <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_dotnet}</p>
                       </Show>
+                      <Show when={okEcosystems().includes("rust")}>
+                        <p><i class="fa-solid fa-lightbulb mr-1"></i>{tv().fix_hint_rust}</p>
+                      </Show>
                     </div>
                   </Show>
                 </Show>
+
+                {/* Projetos .NET que ficaram de fora (sem restore, packages.config…) */}
+                <For each={okRuns().filter(run => (run.skipped?.length ?? 0) > 0)}>
+                  {(run) => (
+                    <details class="mt-4 rounded-lg border border-dashed border-amber-300 p-3 text-xs text-amber-800 dark:border-amber-700 dark:text-amber-300">
+                      <summary class="cursor-pointer">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                        {tv().skipped_projects.replace("{{count}}", String(run.skipped.length))}
+                      </summary>
+                      <p class="mt-2 text-gray-500 dark:text-gray-400">{tv().skipped_hint}</p>
+                      <ul class="mt-2 space-y-0.5 font-mono text-gray-600 dark:text-gray-300">
+                        <For each={run.skipped}>{(proj) => <li>{proj}</li>}</For>
+                      </ul>
+                    </details>
+                  )}
+                </For>
 
                 {/* Outros ecossistemas que o projeto tem mas não são checados ainda */}
                 <Show when={r().runs.length > 0 && r().notMapped.length > 0}>

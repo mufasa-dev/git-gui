@@ -1216,7 +1216,7 @@
     "retry": "Tentar novamente"
   },
   "vulnerabilities": {
-    "check": "Checar vulnerabilidades",
+    "check": "Vulnerabilidades",
     "title": "Vulnerabilidades das dependências",
     "checking": "Consultando vulnerabilidades… isso pode levar alguns segundos.",
     "run_again": "Analisar novamente",
@@ -1245,7 +1245,7 @@
     "error_title": "Erro ao consultar vulnerabilidades",
     "error": "A ferramenta de auditoria retornou um erro. Verifique sua conexão com a internet e o detalhe abaixo.",
     "unsupported_title": "Tipo de projeto ainda não suportado",
-    "unsupported_eco": "Detectamos um projeto {{eco}}, mas a checagem de vulnerabilidades ainda não está disponível para ele. Por enquanto são suportados projetos Node (npm) e .NET (NuGet).",
+    "unsupported_eco": "Detectamos um projeto {{eco}}, mas a checagem de vulnerabilidades ainda não está disponível para ele. Por enquanto são suportados projetos Node (npm), .NET (NuGet) e Rust (cargo).",
     "classic_asp": "Este parece ser um projeto ASP clássico. Ele não usa gerenciador de pacotes, então não há dependências para auditar.",
     "unknown_title": "Tipo de projeto não identificado",
     "unknown": "Não encontramos nenhum arquivo de dependências conhecido (package.json, .csproj, Gemfile, Cargo.toml…) na pasta do repositório.",
@@ -1262,6 +1262,16 @@
     "installed_version": "Versão instalada",
     "projects": "Projetos",
     "fix_hint_dotnet": "Para corrigir pacotes NuGet, atualize para uma versão sem o alerta (veja os detalhes) com \"dotnet add package <Pacote> --version <versão>\". Pacotes transitivos podem ser corrigidos adicionando a referência direta à versão corrigida.",
-    "include_dev_hint": "Vale só para o npm. O .NET sempre analisa todas as dependências."
+    "include_dev_hint": "Vale só para o npm. .NET e Rust sempre analisam todas as dependências.",
+    "skipped_projects": "{{count}} projeto(s) .NET não foram analisados",
+    "skipped_hint": "Esses projetos não têm restore (obj/project.assets.json) ou usam packages.config. Compile-os ou rode \"dotnet restore\" neles para incluí-los na análise.",
+    "severity_unknown": "Sem nota",
+    "tool_missing_rust": "O cargo-audit não está instalado. Instale com \"cargo install cargo-audit --locked\" (precisa do Rust/cargo) e tente de novo.",
+    "missing_lockfile_rust": "O cargo audit precisa do Cargo.lock. Rode \"cargo generate-lockfile\" (ou compile o projeto) e tente de novo.",
+    "fix_hint_rust": "Para corrigir crates, rode \"cargo update -p <crate>\" ou suba a versão no Cargo.toml para a indicada em \"Corrigido em\". \"Sem nota\" são alertas do RustSec sem pontuação CVSS; avisos de crate sem manutenção, unsound ou yanked aparecem no fim da lista.",
+    "kind_unmaintained": "sem manutenção",
+    "kind_unsound": "unsound",
+    "kind_yanked": "yanked",
+    "kind_notice": "aviso"
   }
 }

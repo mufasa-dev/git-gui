@@ -1216,7 +1216,7 @@
     "retry": "再試行"
   },
   "vulnerabilities": {
-    "check": "脆弱性をチェック",
+    "check": "脆弱性",
     "title": "依存関係の脆弱性",
     "checking": "脆弱性を確認しています…数秒かかる場合があります。",
     "run_again": "再分析",
@@ -1245,7 +1245,7 @@
     "error_title": "脆弱性の確認中にエラーが発生しました",
     "error": "監査ツールがエラーを返しました。インターネット接続と以下の詳細を確認してください。",
     "unsupported_title": "まだサポートされていないプロジェクトです",
-    "unsupported_eco": "{{eco}} プロジェクトを検出しましたが、脆弱性チェックはまだ対応していません。現在は Node (npm) と .NET (NuGet) プロジェクトに対応しています。",
+    "unsupported_eco": "{{eco}} プロジェクトを検出しましたが、脆弱性チェックはまだ対応していません。現在は Node (npm)、.NET (NuGet)、Rust (cargo) プロジェクトに対応しています。",
     "classic_asp": "クラシック ASP プロジェクトのようです。パッケージマネージャーを使用しないため、監査する依存関係はありません。",
     "unknown_title": "プロジェクトの種類を特定できません",
     "unknown": "リポジトリのフォルダーに既知の依存関係ファイル（package.json、.csproj、Gemfile、Cargo.toml…）が見つかりませんでした。",
@@ -1262,6 +1262,16 @@
     "installed_version": "インストール済みバージョン",
     "projects": "プロジェクト",
     "fix_hint_dotnet": "NuGet パッケージを修正するには、\"dotnet add package <パッケージ> --version <バージョン>\" でアドバイザリのないバージョンに更新してください（詳細を参照）。間接パッケージは修正済みバージョンへの直接参照を追加することで修正できます。",
-    "include_dev_hint": "npm のみに適用されます。.NET は常にすべての依存関係をチェックします。"
+    "include_dev_hint": "npm のみに適用されます。.NET と Rust は常にすべての依存関係をチェックします。",
+    "skipped_projects": "{{count}} 個の .NET プロジェクトは分析されませんでした",
+    "skipped_hint": "これらのプロジェクトは復元されていない（obj/project.assets.json がない）か、packages.config を使用しています。ビルドするか \"dotnet restore\" を実行するとチェック対象になります。",
+    "severity_unknown": "評価なし",
+    "tool_missing_rust": "cargo-audit がインストールされていません。\"cargo install cargo-audit --locked\" でインストールして（Rust/cargo が必要）再試行してください。",
+    "missing_lockfile_rust": "cargo audit には Cargo.lock が必要です。\"cargo generate-lockfile\" を実行する（またはプロジェクトをビルドする）してから再試行してください。",
+    "fix_hint_rust": "クレートを修正するには \"cargo update -p <クレート>\" を実行するか、Cargo.toml のバージョンを「修正バージョン」に上げてください。「評価なし」は CVSS スコアのない RustSec アドバイザリです。メンテナンス終了・unsound・yanked の警告はリストの最後に表示されます。",
+    "kind_unmaintained": "メンテナンス終了",
+    "kind_unsound": "unsound",
+    "kind_yanked": "yanked",
+    "kind_notice": "通知"
   }
 }

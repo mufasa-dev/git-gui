@@ -1216,7 +1216,7 @@
     "retry": "Riprova"
   },
   "vulnerabilities": {
-    "check": "Controlla vulnerabilità",
+    "check": "Vulnerabilità",
     "title": "Vulnerabilità delle dipendenze",
     "checking": "Controllo delle vulnerabilità… potrebbe richiedere qualche secondo.",
     "run_again": "Analizza di nuovo",
@@ -1245,7 +1245,7 @@
     "error_title": "Errore nel controllo delle vulnerabilità",
     "error": "Lo strumento di audit ha restituito un errore. Controlla la connessione internet e il dettaglio qui sotto.",
     "unsupported_title": "Tipo di progetto non ancora supportato",
-    "unsupported_eco": "Abbiamo rilevato un progetto {{eco}}, ma il controllo delle vulnerabilità non è ancora disponibile. Per ora sono supportati progetti Node (npm) e .NET (NuGet).",
+    "unsupported_eco": "Abbiamo rilevato un progetto {{eco}}, ma il controllo delle vulnerabilità non è ancora disponibile. Per ora sono supportati progetti Node (npm), .NET (NuGet) e Rust (cargo).",
     "classic_asp": "Sembra un progetto ASP classico. Non usa un gestore di pacchetti, quindi non ci sono dipendenze da controllare.",
     "unknown_title": "Tipo di progetto non identificato",
     "unknown": "Nessun file di dipendenze noto (package.json, .csproj, Gemfile, Cargo.toml…) trovato nella cartella del repository.",
@@ -1262,6 +1262,16 @@
     "installed_version": "Versione installata",
     "projects": "Progetti",
     "fix_hint_dotnet": "Per correggere i pacchetti NuGet, aggiorna a una versione senza l'avviso (vedi dettagli) con \"dotnet add package <Pacchetto> --version <versione>\". I pacchetti transitivi si correggono aggiungendo un riferimento diretto alla versione corretta.",
-    "include_dev_hint": "Vale solo per npm. .NET controlla sempre tutte le dipendenze."
+    "include_dev_hint": "Vale solo per npm. .NET e Rust controllano sempre tutte le dipendenze.",
+    "skipped_projects": "{{count}} progetto/i .NET non analizzato/i",
+    "skipped_hint": "Questi progetti non sono stati ripristinati (obj/project.assets.json) o usano packages.config. Compilali o esegui \"dotnet restore\" per includerli nel controllo.",
+    "severity_unknown": "Senza punteggio",
+    "tool_missing_rust": "cargo-audit non è installato. Installalo con \"cargo install cargo-audit --locked\" (richiede Rust/cargo) e riprova.",
+    "missing_lockfile_rust": "cargo audit richiede Cargo.lock. Esegui \"cargo generate-lockfile\" (o compila il progetto) e riprova.",
+    "fix_hint_rust": "Per correggere i crate, esegui \"cargo update -p <crate>\" o aggiorna la versione nel Cargo.toml a quella indicata in \"Corretto in\". \"Senza punteggio\" sono avvisi RustSec senza punteggio CVSS; gli avvisi di crate non mantenuti, unsound o yanked sono in fondo alla lista.",
+    "kind_unmaintained": "non mantenuto",
+    "kind_unsound": "unsound",
+    "kind_yanked": "yanked",
+    "kind_notice": "avviso"
   }
 }

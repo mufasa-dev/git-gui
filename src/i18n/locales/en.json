@@ -1216,7 +1216,7 @@
     "retry": "Try again"
   },
   "vulnerabilities": {
-    "check": "Check vulnerabilities",
+    "check": "Vulnerabilities",
     "title": "Dependency vulnerabilities",
     "checking": "Checking vulnerabilities… this may take a few seconds.",
     "run_again": "Check again",
@@ -1245,7 +1245,7 @@
     "error_title": "Error checking vulnerabilities",
     "error": "The audit tool returned an error. Check your internet connection and the detail below.",
     "unsupported_title": "Project type not supported yet",
-    "unsupported_eco": "We detected a {{eco}} project, but vulnerability checking is not available for it yet. For now Node (npm) and .NET (NuGet) projects are supported.",
+    "unsupported_eco": "We detected a {{eco}} project, but vulnerability checking is not available for it yet. For now Node (npm), .NET (NuGet) and Rust (cargo) projects are supported.",
     "classic_asp": "This looks like a classic ASP project. It has no package manager, so there are no dependencies to audit.",
     "unknown_title": "Project type not identified",
     "unknown": "No known dependency file (package.json, .csproj, Gemfile, Cargo.toml…) was found in the repository folder.",
@@ -1262,6 +1262,16 @@
     "installed_version": "Installed version",
     "projects": "Projects",
     "fix_hint_dotnet": "To fix NuGet packages, upgrade to a version without the advisory (see details) with \"dotnet add package <Package> --version <version>\". Transitive packages can be fixed by adding a direct reference to the fixed version.",
-    "include_dev_hint": "Applies to npm only. .NET always checks all dependencies."
+    "include_dev_hint": "Applies to npm only. .NET and Rust always check all dependencies.",
+    "skipped_projects": "{{count}} .NET project(s) were not analyzed",
+    "skipped_hint": "These projects have not been restored (obj/project.assets.json) or use packages.config. Build them or run \"dotnet restore\" on them to include them in the check.",
+    "severity_unknown": "Unrated",
+    "tool_missing_rust": "cargo-audit is not installed. Install it with \"cargo install cargo-audit --locked\" (requires Rust/cargo) and try again.",
+    "missing_lockfile_rust": "cargo audit needs a Cargo.lock. Run \"cargo generate-lockfile\" (or build the project) and try again.",
+    "fix_hint_rust": "To fix crates, run \"cargo update -p <crate>\" or bump the version in Cargo.toml to the one shown in \"Fixed in\". \"Unrated\" are RustSec advisories without a CVSS score; unmaintained, unsound and yanked warnings are listed at the end.",
+    "kind_unmaintained": "unmaintained",
+    "kind_unsound": "unsound",
+    "kind_yanked": "yanked",
+    "kind_notice": "notice"
   }
 }
