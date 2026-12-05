@@ -483,10 +483,165 @@ const rubyPatterns = [
     { name: "rb-curly", regex: /[{}]/g, class: "text-yellow-600 dark:text-yellow-400" },
 ];
 
+const ROBOT_EXTENSIONS = ["robot", "resource"];
+
+const RF_SECTION = "text-blue-500 dark:text-blue-400 font-bold";
+const RF_SETTING = "text-fuchsia-500 dark:text-purple-400";
+const RF_CONTROL = "text-fuchsia-500 dark:text-purple-400 font-semibold";
+const RF_BDD = "text-orange-500 dark:text-orange-400 font-semibold";
+const RF_DEFINITION = "text-yellow-600 dark:text-yellow-200 font-semibold";
+const RF_KEYWORD = "text-yellow-500 dark:text-yellow-200";
+const RF_LIBRARY = "text-teal-500 dark:text-teal-300";
+const RF_VARIABLE = "text-cyan-600 dark:text-cyan-300";
+const RF_NAMED_ARG = "text-sky-700 dark:text-sky-300";
+const RF_COMMENT = "text-green-600 dark:text-green-500 italic";
+const RF_PUNCT = "text-gray-400";
+
+const rfSpan = (cls: string, text: string) => text ? `<span class="${cls}">${text}</span>` : "";
+
+const RF_SECTION_REGEX = /^\*+\s*(?:settings?|variables?|test cases?|tasks?|keywords?|comments?)\s*\**\s*$/i;
+const RF_SETTINGS = [
+    "library", "resource", "variables", "documentation", "metadata", "name", "suite setup", "suite teardown",
+    "test setup", "test teardown", "test template", "test timeout", "test tags", "keyword tags", "force tags",
+    "default tags", "task setup", "task teardown", "task template", "task timeout", "task tags",
+];
+const RF_IMPORT_SETTINGS = ["library", "resource", "variables"];
+const RF_KEYWORD_SETTINGS = ["suite setup", "suite teardown", "test setup", "test teardown", "test template", "task setup", "task teardown", "task template"];
+const RF_BRACKET_KEYWORD_SETTINGS = ["[setup]", "[teardown]", "[template]"];
+const RF_CONTROL_WORDS = ["IF", "ELSE IF", "ELSE", "END", "FOR", "WHILE", "TRY", "EXCEPT", "FINALLY", "RETURN", "BREAK", "CONTINUE", "VAR", "GROUP"];
+const RF_LOOP_WORDS = ["IN", "IN RANGE", "IN ENUMERATE", "IN ZIP", "AS", "TYPE", "AND"];
+const RF_BDD_REGEX = /^(given|when|then|and|but)(\s+)/i;
+
+const RF_VARIABLE_SOURCE = String.raw`(?:[$@%]|&amp;)\{[^}]*\}`;
+const RF_VARIABLE_ONLY = new RegExp(`^${RF_VARIABLE_SOURCE}(?:\\[[^\\]]*\\])*\\s*=?$`);
+const RF_VARIABLE_INLINE = new RegExp(RF_VARIABLE_SOURCE, "g");
+const RF_EXPRESSION_VARIABLE = new RegExp(`${RF_VARIABLE_SOURCE}|\\$[A-Za-z_]\\w*`, "g");
+
+/** Colore `${var}`, `@{list}`, `&{dict}` e `%{ENV}` dentro de um texto; o resto usa `baseClass`. */
+function rfWithVariables(text: string, baseClass = "", regex: RegExp = RF_VARIABLE_INLINE): string {
+    let result = "";
+    let last = 0;
+    text.replace(regex, (match: string, ...rest: any[]) => {
+        const offset = rest[rest.length - 2] as number;
+        result += baseClass ? rfSpan(baseClass, text.slice(last, offset)) : text.slice(last, offset);
+        result += rfSpan(RF_VARIABLE, match);
+        last = offset + match.length;
+        return match;
+    });
+    result += baseClass ? rfSpan(baseClass, text.slice(last)) : text.slice(last);
+    return result;
+}
+
+/** Argumento `nome=valor` (argumento nomeado) com o nome destacado. */
+function rfArgument(cell: string, regex: RegExp = RF_VARIABLE_INLINE): string {
+    const named = cell.match(/^([A-Za-z_][\w ]*?)(=)([\s\S]*)$/);
+    if (named) return `${rfSpan(RF_NAMED_ARG, named[1])}${rfSpan(RF_PUNCT, named[2])}${rfWithVariables(named[3], "", regex)}`;
+    return rfWithVariables(cell, "", regex);
+}
+
+/** Chamada de keyword: `Given Open Browser`, ou `Nome com ${var} embutida`. */
+function rfKeywordCell(cell: string): string {
+    const bdd = cell.match(RF_BDD_REGEX);
+    if (bdd) return `${rfSpan(RF_BDD, bdd[1])}${bdd[2]}${rfWithVariables(cell.slice(bdd[0].length), RF_KEYWORD)}`;
+    return rfWithVariables(cell, RF_KEYWORD);
+}
+
+function rfLine(line: string): string {
+    if (!line.trim()) return line;
+    if (RF_SECTION_REGEX.test(line)) return rfSpan(RF_SECTION, line);
+
+    const indent = (line.match(/^\s*/) || [""])[0];
+    // Células e separadores (2+ espaços ou TAB) alternados; o separador é preservado.
+    const tokens = line.slice(indent.length).split(/(\s{2,}|\t)/);
+    const isSeparator = (index: number) => index % 2 === 1;
+
+    let out = indent;
+    let cellNumber = 0;          // posição entre as células de conteúdo
+    let commentFrom = -1;
+    let role: "definition" | "setting" | "import" | "keywordArg" | "call" | "assignment" | "control" | "plain" = "plain";
+    let expression = false;
+
+    const first = tokens[0] ?? "";
+    const firstLower = first.toLowerCase();
+    const atColumnZero = indent.length === 0;
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (isSeparator(i)) { out += token; continue; }
+        if (!token) continue;
+
+        if (token.startsWith("#")) { commentFrom = i; break; }
+
+        const lower = token.toLowerCase();
+        let html: string;
+
+        if (cellNumber === 0) {
+            if (atColumnZero && RF_VARIABLE_ONLY.test(token)) {
+                role = "assignment";
+                html = rfWithVariables(token);
+            } else if (atColumnZero && RF_SETTINGS.includes(lower)) {
+                role = RF_IMPORT_SETTINGS.includes(lower) ? "import" : RF_KEYWORD_SETTINGS.includes(lower) ? "keywordArg" : "plain";
+                html = rfSpan(RF_SETTING, token);
+            } else if (atColumnZero) {
+                role = "definition";
+                html = rfWithVariables(token, RF_DEFINITION);
+            } else if (/^\[[^\]]+\]$/.test(token)) {
+                role = RF_BRACKET_KEYWORD_SETTINGS.includes(lower) ? "keywordArg" : "plain";
+                html = rfSpan(RF_SETTING, token);
+            } else if (token === "...") {
+                role = "plain";
+                html = rfSpan(RF_PUNCT, token);
+            } else if (RF_CONTROL_WORDS.includes(token)) {
+                role = "control";
+                expression = token === "IF" || token === "ELSE IF" || token === "WHILE";
+                html = rfSpan(RF_CONTROL, token);
+            } else if (RF_VARIABLE_ONLY.test(token)) {
+                role = "assignment";
+                html = rfWithVariables(token);
+            } else {
+                role = "call";
+                html = rfKeywordCell(token);
+            }
+        } else if (role === "assignment" && RF_VARIABLE_ONLY.test(token)) {
+            html = rfWithVariables(token);
+            cellNumber++;
+            out += html;
+            continue;
+        } else if (role === "assignment") {
+            // `${resultado}=    Nome Da Keyword    arg`
+            role = atColumnZero ? "plain" : "call";
+            html = role === "call" ? rfKeywordCell(token) : rfArgument(token);
+            if (role === "call") { cellNumber++; out += html; continue; }
+        } else if (role === "import" && cellNumber === 1) {
+            html = rfSpan(RF_LIBRARY, token);
+        } else if (role === "keywordArg" && cellNumber === 1) {
+            html = rfKeywordCell(token);
+        } else if (role === "control" && RF_LOOP_WORDS.includes(token)) {
+            html = rfSpan(RF_CONTROL, token);
+        } else if (role === "definition") {
+            html = rfArgument(token);
+        } else {
+            html = rfArgument(token, expression ? RF_EXPRESSION_VARIABLE : RF_VARIABLE_INLINE);
+        }
+
+        out += html;
+        cellNumber++;
+    }
+
+    if (commentFrom >= 0) out += rfSpan(RF_COMMENT, tokens.slice(commentFrom).join(""));
+    return out;
+}
+
+const robotPatterns = [
+    hunkHeaderPattern,
+    { name: "robot-line", regex: /^.+$/g, formatter: (match: string) => rfLine(match) },
+];
+
 function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     let ext = getExtension(fileName)
     const baseName = (fileName.split(/[\\/]/).pop() || "").toLowerCase();
     if (RUBY_EXTENSIONS.includes(ext) || RUBY_FILE_NAMES.includes(baseName)) return rubyPatterns;
+    if (ROBOT_EXTENSIONS.includes(ext)) return robotPatterns;
     if (ext == 'md') return mdPatterns;
     if (ext == 'json') return jsonPatterns;
     if (ext === 'yml' || ext === 'yaml') return ymlPatterns;
