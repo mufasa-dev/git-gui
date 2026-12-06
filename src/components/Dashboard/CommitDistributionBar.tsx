@@ -10,9 +10,15 @@ const normalizeTag = (tag: string): string => {
   return TAG_MAPPING[t] || t;
 };
 
+const DOCS_PRIORITY_REGEX = /readme|changelog|documenta|\bdocs?\b|\.md\b/;
+const INITIAL_COMMIT_REGEX = /^\s*(?:initial[\s_-]*commit|first[\s_-]*commit|init(?:ial)?\b|primeiro[\s_-]*commit|commit[\s_-]*inicial)/;
+
 const inferTagFromMessage = (message: string): string => {
   const msg = message.toLowerCase();
-  
+
+  if (DOCS_PRIORITY_REGEX.test(msg)) return "docs";
+  if (INITIAL_COMMIT_REGEX.test(msg)) return "chore";
+
   for (const [tag, keywords] of Object.entries(INFERENCE_RULES)) {
     if (keywords.some(kw => msg.includes(kw))) {
       return tag;
