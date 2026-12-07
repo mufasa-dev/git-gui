@@ -67,6 +67,7 @@ import dockerIcon from "../../assets/docker.png";
 import jenkinsIcon from "../../assets/jenkins.png";
 import blenderIcon from "../../assets/blender.png";
 import robotIcon from "../../assets/robot.png"
+import nsisIcon from "../../assets/nsi.png";
 import excelIcon from "../../assets/excel.png";
 import musicIcon from "../../assets/music.png";
 import videoIcon from "../../assets/video.png";
@@ -323,6 +324,10 @@ export default function FileIcon(props: FileIconProps) {
       rmpro: rpgMakerIcon,
       robot: robotIcon,
       resource: robotIcon,
+      // NSIS (instaladores): script, header e include gerado pelo nsDialogs
+      nsi: nsisIcon,
+      nsh: nsisIcon,
+      nsdinc: nsisIcon,
       xlsx: excelIcon,
       xls: excelIcon,
       zip: packageIcon,
