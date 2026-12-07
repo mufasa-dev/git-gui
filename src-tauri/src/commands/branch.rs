@@ -355,7 +355,17 @@ pub async fn get_current_branch(path: String) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
 
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        return Ok(String::from_utf8_lossy(&output.stdout).trim().to_string());
+    }
+
+    let symbolic = git_command_async(&path)
+        .args(["symbolic-ref", "--short", "-q", "HEAD"])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let name = String::from_utf8_lossy(&symbolic.stdout).trim().to_string();
+    if symbolic.status.success() && !name.is_empty() {
+        Ok(name)
     } else {
         Err(String::from_utf8_lossy(&output.stderr).to_string())
     }

@@ -101,6 +101,13 @@ fn count_unpublished(repository: &Repository, local: git2::Oid) -> usize {
     walk.take(UNPUBLISHED_COUNT_LIMIT).count()
 }
 
+/// Nome da branch atual quando o repositório ainda não tem nenhum commit.
+fn unborn_branch_name(repository: &Repository) -> Option<String> {
+    let head = repository.find_reference("HEAD").ok()?;
+    let target = head.symbolic_target()?;
+    target.strip_prefix("refs/heads/").map(str::to_string)
+}
+
 fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, String> {
     let repository = Repository::open(repo_path).map_err(|error| error.to_string())?;
     let mut branches = Vec::new();
@@ -144,7 +151,13 @@ fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, S
         .collect::<Vec<_>>();
 
     let head = repository.head().ok();
-    let active_branch = head.as_ref().and_then(|value| value.shorthand()).map(str::to_string);
+    // Repositório sem commits: o HEAD aponta para uma branch que ainda não existe
+    // (`refs/heads/main`), então `head()` falha. Lê o nome direto da referência.
+    let active_branch = head
+        .as_ref()
+        .and_then(|value| value.shorthand())
+        .map(str::to_string)
+        .or_else(|| unborn_branch_name(&repository));
     let git_revision = head.and_then(|value| value.target()).map(|value| value.to_string());
 
     let mut status_options = StatusOptions::new();
@@ -511,17 +524,8 @@ pub async fn clone_repo(url: String, target_path: String) -> Result<String, Stri
 
     std::thread::sleep(std::time::Duration::from_millis(200));
 
-    let has_commits = std::process::Command::new("git")
-        .current_dir(&target_path)
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-
-    if !has_commits {
-        return Ok("EMPTY_REPO".to_string());
-    }
-
+    // Repositório vazio (sem commits) também é um clone válido: o projeto abre
+    // normalmente, apontando para a branch inicial ainda sem commits.
     Ok(target_path)
 }
 

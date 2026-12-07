@@ -76,12 +76,8 @@ export default function WelcomeScreen(props: Props) {
                 }
             }
 
-            const result = await cloneRepository(finalUrl, targetPath);
-
-            if (String(result) === "EMPTY_REPO") {
-                notify.error(t('common').warning, "Repositório clonado, mas está vazio (sem commits).");
-                return;
-            }
+            // Repositório vazio (sem commits) também abre normalmente.
+            await cloneRepository(finalUrl, targetPath);
 
             await processAndOpenRepo(targetPath);
             setIsCloneModalOpen(false);
