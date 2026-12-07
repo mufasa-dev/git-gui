@@ -54,7 +54,8 @@
         "installerIcon": "icons/icon.ico",
         "headerImage": "assets/banner_nsi.bmp",
         "sidebarImage": "assets/side_nsi.bmp",
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "assets/installer-hooks.nsh"
       }
     }
   },

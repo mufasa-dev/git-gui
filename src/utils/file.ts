@@ -213,6 +213,8 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   julia: "Julia",
   robot: "Robot",
   resource: "Robot",
+  nsi: "NSIS",
+  nsh: "NSIS",
   ttf: "Font",
   woff: "Font",
   woff2: "Font",
@@ -358,6 +360,7 @@ export const GROUP_COLORS: Record<string, string> = {
   "Vue": "#2c3e50",
   "Astro": "#ff5a03",
   "Robot": "#00C0B5",
+  "NSIS": "#2d7ab8",
   "MakeFile": "#427819",
   "Dart": "#4fb6f2",
   "Swift": "#e84d31",
@@ -398,7 +401,7 @@ export const IGNORED_EXTENSIONS = [
   // Outros arquivos de configuração comuns
   'vscode', 'idea', 'sublime-project', 'sublime-workspace', 'sqlproj', 'rxsl', 'xap', 'cab', 'defaults', "example", "properties", 'rules',
   'suo', 'user', 'userosscache', 'slnvb', 'psd1', 'vsix', 'vsixmanifest', 'appxmanifest', 'appxbundle', 'appxupload', "pro",
-  'msi', 'exe', 'nsi', 'pfx', 'ocx', 'browserslistrc', 'ini', 'old', 'new', 'lic', 'log', 'bak', 'backup', 'temp', 'cache', 'dist', 'out', 'build', 'target', 'obj',
+  'msi', 'exe', 'pfx', 'ocx', 'browserslistrc', 'ini', 'old', 'new', 'lic', 'log', 'bak', 'backup', 'temp', 'cache', 'dist', 'out', 'build', 'target', 'obj',
   // Godot
   'import', 'gdc', 'precomp', 'uid', 'pck', 'tmp', 'config', 'dll', 'resx', 'bcmap', 'js_34343', 'diz', 'depren',
   // Binários e artefatos de build/debug (.lib, .pdb etc. não são código-fonte)

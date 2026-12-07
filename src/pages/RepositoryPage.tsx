@@ -12,6 +12,9 @@ import WelcomeScreen from "./WelcomeScreen";
 import { githubService } from "../services/github";
 import { useApp } from "../context/AppContext";
 import { load } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { notify } from "../utils/notifications";
 import defaultAvatarImg from "../assets/default_avatar.png";
 import { azureService } from "../services/azure";
 import { getProviderFromUrl } from "../utils/gitProvider";
@@ -313,6 +316,16 @@ export default function RepoTabsPage() {
       setInitializationCurrent(null);
       setIsInitializing(false);
     }
+
+    // Projeto passado na linha de comando (app aberto pelo menu de contexto).
+    openRequestsReady = true;
+    try {
+      const pending = await invoke<string | null>("take_pending_open_path");
+      if (pending) queuedOpenPaths.unshift(pending);
+    } catch (err) {
+      console.warn("Não foi possível ler o projeto pedido na abertura", err);
+    }
+    for (const repoPath of queuedOpenPaths.splice(0)) await openRepoFromPath(repoPath);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // Dentro do terminal integrado o Ctrl+W pertence ao shell (apagar palavra).
@@ -623,6 +636,45 @@ export default function RepoTabsPage() {
     const repo = repos().find(r => r.path === currentActive);
     // Enquanto os dados não chegam, as telas mostram o fallback de carregamento.
     return repo && !repo.pending ? repo : null;
+  });
+
+  // "Abrir com Dev Brook" (menu de contexto do Windows): abre o projeto numa aba,
+  // ou só ativa a aba se ele já estiver aberto.
+  const openRepoFromPath = async (repoPath: string) => {
+    const key = normalizeRepoPath(repoPath);
+    const existing = untrack(repos).find(repo => normalizeRepoPath(repo.path) === key);
+
+    if (existing) {
+      changeActiveRepo(existing.path);
+      setActivePage('commits');
+      if (existing.pending) await loadRepoData(existing.path);
+      return;
+    }
+
+    setRepos([...untrack(repos), placeholderRepo(repoPath)]);
+    changeActiveRepo(repoPath);
+    setActivePage('commits');
+
+    const ok = await loadRepoData(repoPath);
+    if (ok) {
+      saveRepos(untrack(repos));
+    } else {
+      notify.error('Erro', `Não foi possível abrir "${repoPath}" (não é um repositório Git válido).`);
+    }
+  };
+
+  // Pedidos que chegam antes de a lista de repositórios salvos terminar de carregar
+  // (ex.: dois cliques seguidos no menu de contexto com o app ainda abrindo).
+  const queuedOpenPaths: string[] = [];
+  let openRequestsReady = false;
+  const requestOpenRepo = (repoPath: string) => {
+    if (openRequestsReady) void openRepoFromPath(repoPath);
+    else queuedOpenPaths.push(repoPath);
+  };
+
+  onMount(() => {
+    const unlisten = listen<string>("open-repo-path", event => requestOpenRepo(event.payload));
+    onCleanup(() => { void unlisten.then(fn => fn()); });
   });
 
   const changeActiveRepo = (newActive: string | null) => {

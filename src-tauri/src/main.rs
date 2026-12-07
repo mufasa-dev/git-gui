@@ -10,7 +10,8 @@ mod models;
 mod tests;
 mod utils;
 
-use tauri::Emitter;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 // Aceita "dev-brook://auth?code=..." e também as variações que o navegador /
@@ -23,6 +24,54 @@ fn is_github_oauth_callback(value: &str) -> bool {
     };
     let rest = rest.strip_prefix('/').unwrap_or(rest);
     rest.is_empty() || rest.starts_with('?') || rest.starts_with('#')
+}
+
+
+/// Pasta pedida por "Abrir com Dev Brook" (menu de contexto do Windows) antes de
+/// o frontend estar pronto. O frontend busca e limpa isso com `take_pending_open_path`.
+#[derive(Default)]
+struct PendingOpenPath(Mutex<Option<String>>);
+
+#[tauri::command]
+fn take_pending_open_path(state: tauri::State<PendingOpenPath>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut pending| pending.take())
+}
+
+/// Procura nos argumentos uma pasta para abrir (ex.: `DevBrook.exe "C:\\projetos\\app"`).
+/// Ignora flags e URLs (dev-brook://...). Se a pasta estiver dentro de um repositório,
+/// sobe até a raiz (onde fica o `.git`), como o VS Code faz com a raiz do workspace.
+fn repo_path_from_args<I, S>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    for arg in args.into_iter().skip(1) {
+        // `"C:\"` termina em barra invertida e o Windows entrega `C:"`; limpa aspas soltas.
+        let raw = arg.as_ref().trim().trim_matches('"');
+        if raw.is_empty() || raw.starts_with('-') || raw.contains("://") {
+            continue;
+        }
+        let path = std::path::Path::new(raw);
+        if !path.is_dir() {
+            continue;
+        }
+        let resolved = path
+            .ancestors()
+            .find(|dir| dir.join(".git").exists())
+            .unwrap_or(path);
+        let text = resolved.to_string_lossy().to_string();
+        // Remove o prefixo `\\?\` caso o caminho tenha sido canonicalizado.
+        return Some(text.strip_prefix(r"\\?\").unwrap_or(&text).to_string());
+    }
+    None
+}
+
+fn focus_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 #[cfg(test)]
@@ -69,6 +118,15 @@ fn main() {
             // abertura de app externo, etc.) e não no código do oauth em si.
             eprintln!("[single-instance] argumentos recebidos: {:?}", args);
 
+            // "Abrir com Dev Brook": o app já está aberto, então só pede ao frontend
+            // para abrir o projeto (e traz a janela para frente).
+            if let Some(repo_path) = repo_path_from_args(args.iter()) {
+                eprintln!("[single-instance] abrindo projeto: {repo_path}");
+                focus_main_window(app);
+                let _ = app.emit("open-repo-path", repo_path);
+                return;
+            }
+
             match args.iter().skip(1).find(|arg| is_github_oauth_callback(arg)) {
                 Some(url) => {
                     let url = url.trim().trim_matches('"').to_string();
@@ -91,6 +149,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(commands::integrated_terminal::TerminalState::default())
+        .manage(PendingOpenPath(Mutex::new(repo_path_from_args(std::env::args()))))
         .setup(|app| {
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -123,6 +182,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            take_pending_open_path,
             commands::repo::open_repo,
             commands::repo::get_repository_snapshot,
             commands::branch::list_branches,
