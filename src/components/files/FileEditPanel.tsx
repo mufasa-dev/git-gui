@@ -90,7 +90,7 @@ export function FileEditPanel(props: Props) {
   };
 
   return (
-    <div class="flex flex-col min-h-[320px] rounded-xl border border-blue-500/40 bg-white dark:bg-gray-800 overflow-hidden" onKeyDown={onKeyDown}>
+    <div class="flex flex-col min-w-0 min-h-[320px] rounded-xl border border-blue-500/40 bg-white dark:bg-gray-800 overflow-hidden" onKeyDown={onKeyDown}>
       <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 dark:border-gray-700 bg-blue-50 dark:bg-blue-500/10 px-3 py-2">
         <i class="fa-solid fa-pen text-blue-500 text-xs"></i>
         <span class="text-sm font-medium text-gray-900 dark:text-gray-100">{props.t("file").editing_local_copy}</span>
@@ -156,8 +156,11 @@ export function FileEditPanel(props: Props) {
             </div>
           }
         >
-          <div class="h-[calc(100vh-330px)] min-h-[280px]">
-            <CodeEditor value={value()} fileName={props.filePath} onInput={updateValue} fill findReplace />
+          {/* Posição absoluta: linhas longas rolam dentro do editor em vez de alargar a página. */}
+          <div class="relative h-[calc(100vh-330px)] min-h-[280px] min-w-0">
+            <div class="absolute inset-0">
+              <CodeEditor value={value()} fileName={props.filePath} onInput={updateValue} fill findReplace />
+            </div>
           </div>
         </Show>
       </Show>

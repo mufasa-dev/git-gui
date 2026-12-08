@@ -462,6 +462,8 @@
     "working_tree_hint": "Showing the files as they are in the folder right now, including changes that haven't been committed yet.",
     "folder_has_changes": "Folder has changes",
     "changed_on_disk_confirm": "This file changed on disk after you opened the editor. Saving will overwrite those changes. Continue?",
+    "markdown_preview": "Preview",
+    "markdown_code": "Code",
     "edit_unavailable": "This file couldn't be opened for editing.",
     "compare": "Compare",
     "compare_with": "Compare with",

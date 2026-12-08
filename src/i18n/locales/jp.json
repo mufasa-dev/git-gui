@@ -462,6 +462,8 @@
     "working_tree_hint": "フォルダー内の現在のファイルを表示しています（まだコミットされていない変更を含む）。",
     "folder_has_changes": "変更を含むフォルダー",
     "changed_on_disk_confirm": "エディターを開いた後にこのファイルがディスク上で変更されました。保存するとその変更は上書きされます。続行しますか？",
+    "markdown_preview": "プレビュー",
+    "markdown_code": "コード",
     "edit_unavailable": "このファイルを編集用に開けませんでした。",
     "compare": "比較",
     "compare_with": "比較対象",

@@ -1,4 +1,4 @@
-import { Show, For, Switch, Match, createMemo } from "solid-js";
+import { Show, For, Switch, Match, createMemo, createSignal } from "solid-js";
 import { Commit, FileEntry } from "../../models/Commit.model";
 import { Breadcrumb } from "../ui/Breadcrumb";
 import { getGravatarUrl } from "../../services/gravatarService";
@@ -109,6 +109,11 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
   const canCompare = () =>
     showFileView() && !props.isCurrentBranch && !props.fileLoading && props.branchOptions.some((name) => name !== props.selectedBranch);
   const readmeIsText = createMemo(() => /\.txt$/i.test(props.readme?.path ?? ""));
+  const [markdownMode, setMarkdownMode] = createSignal<"preview" | "code">("preview");
+  const isMarkdown = () => /\.(md|markdown|mdown|mkd)$/i.test(currentPath());
+  const showMarkdownToggle = () => isMarkdown() && isTextFile() && !props.fileLoading && !props.fileError;
+  const showMarkdownPreview = () => showMarkdownToggle() && markdownMode() === "preview";
+  const currentFolder = () => currentPath().split("/").slice(0, -1).join("/");
 
   const getLocalFilePath = () =>
     `${props.repoPath.replace(/[\\/]+$/, "")}/${currentPath().replace(/^[\\/]+/, "")}`;
@@ -350,6 +355,30 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                     </Show>
                     <span>{formatSize(props.fileMeta?.size || 0)}</span>
                   </Show>
+                  <Show when={showMarkdownToggle()}>
+                    <div class="ml-auto inline-flex rounded-lg bg-gray-200 dark:bg-gray-800 p-0.5 text-xs" role="tablist">
+                      <For each={[
+                        { mode: "preview" as const, icon: "fa-eye", label: props.t('file').markdown_preview },
+                        { mode: "code" as const, icon: "fa-code", label: props.t('file').markdown_code },
+                      ]}>
+                        {(option) => (
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={markdownMode() === option.mode}
+                            class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors"
+                            classList={{
+                              "bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm": markdownMode() === option.mode,
+                              "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white": markdownMode() !== option.mode,
+                            }}
+                            onClick={() => setMarkdownMode(option.mode)}
+                          >
+                            <i class={`fa-solid ${option.icon}`}></i>{option.label}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
                 </div>
 
                 <Switch>
@@ -381,6 +410,33 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                       <div class="bg-checkered p-4 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg shadow-black/20">
                         <img src={props.fileContent!} alt="Preview" class="max-w-full max-h-[500px] object-contain" />
                       </div>
+                    </div>
+                  </Match>
+                  <Match when={showMarkdownPreview()}>
+                    <div class="px-8 py-6 select-text overflow-auto">
+                      <MarkdownViewer
+                        content={props.fileContent || ""}
+                        localBase={currentFolder()}
+                        loadLocalImage={props.loadReadmeImage}
+                        onLocalLink={props.onReadmeLink}
+                      />
+                      <Show when={props.hasMoreContent}>
+                        <div class="mt-6 p-4 rounded-md bg-yellow-100 dark:bg-yellow-900/10 text-yellow-700 dark:text-yellow-500 text-xs text-center flex flex-col items-center gap-2">
+                          <div>
+                            <i class="fa-solid fa-triangle-exclamation mr-2"></i>
+                            {props.t('file').big_file} ({props.fileMeta?.lines || 0} {props.t('file').lines}).
+                          </div>
+                          <button
+                            class="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
+                            disabled={props.isLoadingMore}
+                            onClick={() => props.onLoadMore()}
+                          >
+                            <Show when={props.isLoadingMore} fallback={props.t('file').load_next_page}>
+                              <i class="fa-solid fa-spinner animate-spin mr-2"></i>{props.t('file').loading_page}
+                            </Show>
+                          </button>
+                        </div>
+                      </Show>
                     </div>
                   </Match>
                   <Match when={true}>

@@ -462,6 +462,8 @@
     "working_tree_hint": "Mostra i file come sono ora nella cartella, incluse le modifiche non ancora committate.",
     "folder_has_changes": "Cartella con modifiche",
     "changed_on_disk_confirm": "Questo file è stato modificato sul disco dopo l'apertura dell'editor. Salvando sovrascriverai quelle modifiche. Continuare?",
+    "markdown_preview": "Anteprima",
+    "markdown_code": "Codice",
     "edit_unavailable": "Impossibile aprire questo file per la modifica.",
     "compare": "Confronta",
     "compare_with": "Confronta con",
