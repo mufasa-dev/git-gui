@@ -199,8 +199,16 @@ fn read_file_sample(path: &Path) -> Option<Vec<u8>> {
     read_file_sample_with_limit(path, PREVIEW_MAX_BYTES)
 }
 
+/// Binário = tem byte nulo ou UTF-8 inválido. Uma amostra cortada no meio de um
+/// caractere acentuado (ex.: "─", "ã") só fica incompleta no fim e continua texto.
 fn is_binary_bytes(bytes: &[u8]) -> bool {
-    bytes.contains(&0) || std::str::from_utf8(bytes).is_err()
+    if bytes.contains(&0) {
+        return true;
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(_) => false,
+        Err(error) => error.error_len().is_some(),
+    }
 }
 
 fn file_metadata(path: &Path) -> (u64, bool, bool) {

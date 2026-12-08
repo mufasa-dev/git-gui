@@ -8,7 +8,7 @@ import { CommitDetailsModal } from "../components/commits/CommitDetailsModal";
 import {
   listBranchFiles, getBranchFileContent, getBranchFilePage, getLastCommitForPath,
   listDirectoryQuick, streamDirectoryCommits, getPathHistory, getCommitDetails, getBranchFileMetadata,
-  loadGitImage, cancelDirectoryCommits,
+  loadGitImage, cancelDirectoryCommits, listWorktreeFiles, listWorktreeDirectory, loadLocalImage,
 } from "../services/gitService";
 import { FileSidebar } from "../components/files/FileSidebar";
 import { FileViewerContainer, type DirectoryEntry, type ReadmeState } from "../components/files/FileViewerContainer";
@@ -31,7 +31,7 @@ export default function FileList(props: {
   const [sidebarWidth, setSidebarWidth] = createSignal(300);
   const [isResizing, setIsResizing] = createSignal(false);
   const [selectedBranch, setSelectedBranch] = createSignal(props.branch || props.repo.activeBranch || "");
-  const [branchFiles, setBranchFiles] = createSignal<{ path: string; status: string }[]>([]);
+  const [branchFiles, setBranchFiles] = createSignal<string[]>([]);
   const [treeLoading, setTreeLoading] = createSignal(false);
   const [selectedFilePath, setSelectedFilePath] = createSignal<string[]>([""]);
   const [selectedIsDir, setSelectedIsDir] = createSignal(true);
@@ -79,8 +79,40 @@ export default function FileList(props: {
   let fileRequest = 0;
   let lastCommitRequest = 0;
 
-  const isCurrentBranch = () => !!selectedBranch() && selectedBranch() === props.repo.activeBranch;
+  // Memos: `props.repo` vira um objeto novo a cada atualização de status; sem eles os
+  // efeitos rodariam de novo à toa e a tela voltaria para a raiz.
+  const repoPath = createMemo(() => props.repo.path);
+  const activeBranch = createMemo(() => props.repo.activeBranch);
+  const localChanges = createMemo(() => props.repo.localChanges);
+  const gitRevision = createMemo(() => props.repo.gitRevision);
+
+  const isCurrentBranch = createMemo(() => !!selectedBranch() && selectedBranch() === activeBranch());
+  /** Na branch atual, arquivos e pastas vêm do disco (como estão agora), não do git. */
+  const isWorktree = isCurrentBranch;
   const currentPath = () => selectedFilePath()[0] ?? "";
+
+  /** Status de cada arquivo alterado na pasta (a alteração não adicionada vence a preparada). */
+  const changeStatus = createMemo(() => {
+    const statuses = new Map<string, string>();
+    if (!isWorktree()) return statuses;
+    for (const change of localChanges() ?? []) {
+      const path = change.path.replace(/\\/g, "/");
+      if (!change.staged || !statuses.has(path)) statuses.set(path, change.status);
+    }
+    return statuses;
+  });
+
+  /** Status de um item: o do arquivo, ou "changed" para pasta com algo alterado dentro. */
+  const getChangeStatus = (path: string, isDir: boolean) => {
+    const statuses = changeStatus();
+    if (statuses.size === 0) return undefined;
+    if (!isDir) return statuses.get(path);
+    const prefix = path ? `${path}/` : "";
+    for (const changed of statuses.keys()) {
+      if (changed.startsWith(prefix)) return "changed";
+    }
+    return undefined;
+  };
 
   const confirmLeaveEditor = () =>
     !isEditing() || !editorDirty() || window.confirm(t("file").discard_changes_confirm);
@@ -104,7 +136,7 @@ export default function FileList(props: {
   };
 
   // Troca de repositório: volta para a branch informada.
-  createEffect(on(() => props.repo.path, () => {
+  createEffect(on(repoPath, () => {
     setSelectedBranch(props.branch || props.repo.activeBranch || "");
   }));
 
@@ -114,21 +146,44 @@ export default function FileList(props: {
   });
 
   // Branch (ou repositório) nova: árvore e raiz carregam em paralelo, sem bloquear a tela.
-  createEffect(on([selectedBranch, () => props.repo.path], ([branch, repoPath]) => {
-    if (!branch || !repoPath) return;
+  // `isWorktree` entra na lista porque a branch selecionada pode virar (ou deixar
+  // de ser) a atual depois de um checkout.
+  createEffect(on([selectedBranch, repoPath, isWorktree], ([branch, path]) => {
+    if (!branch || !path) return;
     setShowHistory(false);
-    void loadTree(repoPath, branch);
+    void loadTree(path, branch);
     openDirectory("");
   }));
 
-  const loadTree = async (repoPath: string, branch: string) => {
+  // Na branch atual, a pasta muda sem commit: quando as alterações locais (ou o
+  // HEAD) mudam, atualiza a árvore, a pasta aberta e o arquivo aberto, sem piscar a tela.
+  createEffect(on(
+    [localChanges, gitRevision],
+    (_, previous) => {
+      if (!previous || !isWorktree()) return;
+      void loadTree(props.repo.path, selectedBranch(), true);
+      if (showHistory()) return;
+      if (selectedIsDir()) {
+        openDirectory(currentPath(), true);
+      } else if (!isEditing() && currentPath()) {
+        const path = currentPath();
+        const wasChanged = (previous[0] ?? []).some((change) => change.path.replace(/\\/g, "/") === path);
+        if (wasChanged || changeStatus().has(path)) void openFile(path);
+      }
+    },
+  ));
+
+  const loadTree = async (repoPath: string, branch: string, quiet = false) => {
     const request = ++treeRequest;
-    setTreeLoading(true);
-    setBranchFiles([]);
+    const worktree = isWorktree();
+    if (!quiet) {
+      setTreeLoading(true);
+      setBranchFiles([]);
+    }
     try {
-      const files: string[] = await listBranchFiles(repoPath, branch);
+      const files = worktree ? await listWorktreeFiles(repoPath) : await listBranchFiles(repoPath, branch);
       if (request !== treeRequest) return;
-      setBranchFiles(files.map((path) => ({ path, status: "A" })));
+      setBranchFiles(files);
     } catch (error) {
       console.error("Erro ao listar arquivos da branch:", error);
     } finally {
@@ -160,44 +215,58 @@ export default function FileList(props: {
     if (flushHandle !== undefined) cancelAnimationFrame(flushHandle);
   });
 
-  const openDirectory = (path: string) => {
+  /** `quiet`: recarrega a pasta já aberta mantendo o que está na tela até a resposta chegar. */
+  const openDirectory = (path: string, quiet = false) => {
     const request = ++directoryRequest;
     const repoPath = props.repo.path;
     const branch = selectedBranch();
+    const worktree = isWorktree();
+    const previousCommits = new Map(
+      quiet ? directory.entries.filter((entry) => entry.commitLoaded).map((entry) => [entry.path, entry.lastCommit]) : [],
+    );
 
-    resetFileState();
     pendingCommits = new Map();
-    batch(() => {
-      setSelectedFilePath([path]);
-      setSelectedIsDir(true);
-      setDirectory({ entries: [], loading: true, error: false });
-      setReadme(null);
-    });
-    void loadLastCommit(path);
+    if (!quiet) {
+      resetFileState();
+      batch(() => {
+        setSelectedFilePath([path]);
+        setSelectedIsDir(true);
+        setDirectory({ entries: [], loading: true, error: false });
+        setReadme(null);
+      });
+      void loadLastCommit(path);
+    }
 
     void (async () => {
       try {
-        const quick = await listDirectoryQuick(repoPath, branch, path);
+        const quick = worktree
+          ? await listWorktreeDirectory(repoPath, path)
+          : await listDirectoryQuick(repoPath, branch, path);
         if (request !== directoryRequest) return;
         setDirectory({
-          entries: quick.map((entry) => ({
-            ...entry,
-            lastCommit: entry.lastCommit ?? null,
-            commitLoaded: !!entry.lastCommit,
-          })),
+          entries: quick.map((entry) => {
+            const lastCommit = entry.lastCommit ?? previousCommits.get(entry.path) ?? null;
+            return { ...entry, lastCommit, commitLoaded: !!entry.lastCommit || previousCommits.has(entry.path) };
+          }),
           loading: false,
           error: false,
         });
 
         const readmeEntry = findReadme(directory.entries);
-        if (readmeEntry) void loadReadme(request, repoPath, branch, readmeEntry.path, path);
+        if (readmeEntry) void loadReadme(request, repoPath, branch, readmeEntry.path, path, worktree, quiet);
+        else if (quiet) setReadme(null);
 
-        if (quick.length > 0 && !quick.every((entry) => entry.lastCommit)) {
-          await streamDirectoryCommits(repoPath, branch, path, (update) => {
-            if (request !== directoryRequest) return;
-            pendingCommits.set(update.path, update.lastCommit);
-            if (flushHandle === undefined) flushHandle = requestAnimationFrame(flushCommits);
-          });
+        if (quick.length > 0 && !directory.entries.every((entry) => entry.commitLoaded)) {
+          try {
+            await streamDirectoryCommits(repoPath, branch, path, (update) => {
+              if (request !== directoryRequest) return;
+              pendingCommits.set(update.path, update.lastCommit);
+              if (flushHandle === undefined) flushHandle = requestAnimationFrame(flushCommits);
+            });
+          } catch (error) {
+            // Pasta nova (ainda não commitada) não existe na branch: fica sem último commit.
+            if (!worktree) throw error;
+          }
           if (request === directoryRequest) {
             flushCommits();
             // Itens que o git não conseguiu resolver deixam de mostrar o "carregando".
@@ -213,10 +282,12 @@ export default function FileList(props: {
     })();
   };
 
-  const loadReadme = async (request: number, repoPath: string, branch: string, readmePath: string, folder: string) => {
-    setReadme({ path: readmePath, folder, content: null, loading: true });
+  const loadReadme = async (
+    request: number, repoPath: string, branch: string, readmePath: string, folder: string, worktree: boolean, quiet = false,
+  ) => {
+    if (!quiet || readme()?.path !== readmePath) setReadme({ path: readmePath, folder, content: null, loading: true });
     try {
-      const data = await getBranchFileContent(repoPath, branch, readmePath);
+      const data = await getBranchFileContent(repoPath, branch, readmePath, worktree);
       if (request !== directoryRequest) return;
       setReadme({ path: readmePath, folder, content: data.isBinary ? null : data.content, loading: false });
     } catch {
@@ -233,6 +304,7 @@ export default function FileList(props: {
     const request = fileRequest;
     const repoPath = props.repo.path;
     const branch = selectedBranch();
+    const worktree = isWorktree();
 
     batch(() => {
       setSelectedFilePath([path]);
@@ -245,7 +317,7 @@ export default function FileList(props: {
     const extension = path.substring(path.lastIndexOf(".")).toLowerCase();
     try {
       if (UNSUPPORTED_EXTENSIONS.includes(extension)) {
-        const data = await getBranchFileMetadata(repoPath, branch, path);
+        const data = await getBranchFileMetadata(repoPath, branch, path, worktree);
         if (request !== fileRequest) return;
         batch(() => {
           setIsBinary(data.isBinary);
@@ -256,7 +328,7 @@ export default function FileList(props: {
         return;
       }
 
-      const data = await getBranchFileContent(repoPath, branch, path);
+      const data = await getBranchFileContent(repoPath, branch, path, worktree);
       if (request !== fileRequest) return;
       batch(() => {
         setIsImage(data.isImage);
@@ -283,7 +355,7 @@ export default function FileList(props: {
 
   /** Link relativo vindo de um README: pode ser arquivo ou pasta. */
   const handleRepoLink = (path: string) => {
-    const isFile = branchFiles().some((file) => file.path === path);
+    const isFile = branchFiles().includes(path);
     handleFileClick(path, isFile);
   };
 
@@ -295,7 +367,7 @@ export default function FileList(props: {
 
     setIsLoadingMore(true);
     try {
-      const data = await getBranchFilePage(props.repo.path, branch, path, startLine);
+      const data = await getBranchFilePage(props.repo.path, branch, path, startLine, isWorktree());
       if (currentPath() !== path || selectedBranch() !== branch) return;
 
       setFileContent((previous) => `${previous || ""}${data.content}`);
@@ -342,9 +414,15 @@ export default function FileList(props: {
 
   const filteredFiles = createMemo(() => {
     const term = searchTerm().toLowerCase();
-    if (!term) return branchFiles();
-    return branchFiles().filter((file) => file.path.toLowerCase().includes(term));
+    const statuses = changeStatus();
+    return branchFiles()
+      .filter((path) => !term || path.toLowerCase().includes(term))
+      .map((path) => ({ path, status: statuses.get(path) ?? "" }));
   });
+
+  const loadReadmeImage = (path: string) => isWorktree()
+    ? loadLocalImage(`${props.repo.path.replace(/[\\/]+$/, "")}/${path.replace(/^[\\/]+/, "")}`)
+    : loadGitImage(props.repo.path, selectedBranch(), path);
 
   async function selectCommit(hash: string) {
     const details = await getCommitDetails(props.repo.path, hash);
@@ -369,6 +447,7 @@ export default function FileList(props: {
         setSearchTerm={setSearchTerm}
         filteredFiles={filteredFiles()}
         loading={treeLoading()}
+        showStatus={isWorktree()}
         selectedFilePath={selectedFilePath()}
         onBranchChange={(branch) => {
           if (!confirmLeaveEditor()) return;
@@ -389,13 +468,15 @@ export default function FileList(props: {
         activeBranch={props.repo.activeBranch}
         branchOptions={branchOptions()}
         isCurrentBranch={isCurrentBranch()}
+        isWorktree={isWorktree()}
+        getChangeStatus={getChangeStatus}
         selectedFilePath={selectedFilePath()}
         isDirectory={selectedIsDir()}
         directoryEntries={directory.entries}
         directoryLoading={directory.loading}
         directoryError={directory.error}
         readme={readme()}
-        loadReadmeImage={(path) => loadGitImage(props.repo.path, selectedBranch(), path)}
+        loadReadmeImage={loadReadmeImage}
         onReadmeLink={handleRepoLink}
         fileContent={fileContent()}
         fileLoading={fileLoading()}
@@ -416,7 +497,11 @@ export default function FileList(props: {
         setIsEditing={(value) => {
           if (!value && !confirmLeaveEditor()) return;
           setIsEditing(value);
-          if (!value) setEditorDirty(false);
+          if (!value) {
+            setEditorDirty(false);
+            // Na cópia local, o que foi salvo no editor passa a ser o conteúdo exibido.
+            if (isWorktree() && currentPath()) void openFile(currentPath());
+          }
         }}
         onEditorDirtyChange={setEditorDirty}
         isComparing={isComparing()}

@@ -76,7 +76,7 @@ pub async fn save_file(path: String, content: String) -> Result<(), String> {
 
 const WORKTREE_EDIT_MAX_BYTES: u64 = 5 * 1024 * 1024;
 
-fn resolve_worktree_path(repo_path: &str, file: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn resolve_worktree_path(repo_path: &str, file: &str) -> Result<std::path::PathBuf, String> {
     let repo = std::fs::canonicalize(repo_path)
         .map_err(|e| format!("Repositório inválido: {}", e))?;
     let relative = std::path::Path::new(file);

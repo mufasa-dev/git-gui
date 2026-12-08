@@ -609,6 +609,52 @@ pub async fn list_directory(repo_path: String, branch: String, folder_path: Stri
     .map_err(|error| error.to_string())?
 }
 
+/// Lista a pasta como ela está no disco (working tree), sem o último commit:
+/// arquivos versionados e novos ainda não adicionados, sem os ignorados pelo
+/// `.gitignore` e sem os apagados. Usada quando a branch selecionada é a atual.
+#[tauri::command]
+pub async fn list_worktree_directory(repo_path: String, folder_path: String) -> Result<Vec<FileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = normalize_folder(&folder_path);
+        let mut command = git_command(&repo_path);
+        command.args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+        if !folder.is_empty() {
+            command.arg("--").arg(format!("{}/", folder));
+        }
+        let output = command.output().map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).to_string());
+        }
+
+        let root = Path::new(&repo_path);
+        let prefix = if folder.is_empty() { String::new() } else { format!("{}/", folder) };
+        // nome -> é pasta
+        let mut children: HashMap<String, bool> = HashMap::new();
+        for record in output.stdout.split(|byte| *byte == 0) {
+            if record.is_empty() {
+                continue;
+            }
+            let file = String::from_utf8_lossy(record);
+            let Some(relative) = file.strip_prefix(&prefix) else { continue };
+            if !root.join(&*file).is_file() {
+                continue;
+            }
+            match relative.split_once('/') {
+                Some((dir, _)) => {
+                    children.insert(dir.to_string(), true);
+                }
+                None => {
+                    children.entry(relative.to_string()).or_insert(false);
+                }
+            }
+        }
+
+        Ok(build_entries(&folder, children.into_iter().collect()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn list_directory_with_commits(repo_path: String, branch: String, folder_path: String) -> Result<Vec<FileEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || list_directory_with_commits_blocking(repo_path, branch, folder_path))

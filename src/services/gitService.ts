@@ -508,12 +508,33 @@ export async function listBranchFiles(repoPath: string, branch: string): Promise
   return await invoke("list_branch_files", { path: repoPath, branch });
 }
 
+/** Arquivos que existem hoje na pasta do repositório (versionados + novos, sem ignorados/apagados). */
+export async function listWorktreeFiles(repoPath: string): Promise<string[]> {
+  return await invoke("list_worktree_files", { path: repoPath });
+}
+
+/** Itens de uma pasta como estão no disco (working tree), sem o último commit. */
+export async function listWorktreeDirectory(repoPath: string, folderPath: string) {
+  return await invoke<FileEntry[]>("list_worktree_directory", { repoPath, folderPath });
+}
+
+/** Lê uma imagem do disco (caminho absoluto) como data URL. */
+export async function loadLocalImage(fullPath: string): Promise<string> {
+  return await invoke<string>("load_image_base64", { path: fullPath });
+}
+
 export async function listBranchFilesWithSize(repoPath: string, branch: string): Promise<[string, number][]> {
   return await invoke("list_branch_files_with_size", { path: repoPath, branch });
 }
 
-export async function getBranchFileContent(repoPath: string, branch: string, filePath: string): Promise<BranchFileContentResponse> {
-  return await invoke("get_branch_file_content", { path: repoPath, branch, filePath });
+/** `worktree`: lê o arquivo do disco (como está agora) em vez da versão da branch. */
+export async function getBranchFileContent(
+  repoPath: string,
+  branch: string,
+  filePath: string,
+  worktree = false,
+): Promise<BranchFileContentResponse> {
+  return await invoke("get_branch_file_content", { path: repoPath, branch, filePath, worktree });
 }
 
 export async function getBranchFilePage(
@@ -521,12 +542,18 @@ export async function getBranchFilePage(
   branch: string,
   filePath: string,
   startLine: number,
+  worktree = false,
 ): Promise<BranchFileContentResponse> {
-  return await invoke("get_branch_file_page", { path: repoPath, branch, filePath, startLine });
+  return await invoke("get_branch_file_page", { path: repoPath, branch, filePath, startLine, worktree });
 }
 
-export async function getBranchFileMetadata(repoPath: string, branch: string, filePath: string): Promise<BranchFileMetadataResponse> {
-  return await invoke("get_file_metadata", { path: repoPath, branch, filePath });
+export async function getBranchFileMetadata(
+  repoPath: string,
+  branch: string,
+  filePath: string,
+  worktree = false,
+): Promise<BranchFileMetadataResponse> {
+  return await invoke("get_file_metadata", { path: repoPath, branch, filePath, worktree });
 }
 
 export async function getCodeCoverageRatio(path: string, branch: string): Promise<CoverageStats> {

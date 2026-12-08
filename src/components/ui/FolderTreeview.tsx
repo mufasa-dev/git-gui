@@ -189,7 +189,7 @@ function TreeNode(props: {
       >
         {props.node.__isFile ? (
           <span title={props.name} class="pl-4 text-sm truncate flex items-center">
-            <Show when={props.showStatus}>
+            <Show when={props.showStatus && props.node.__status}>
               <span class={'px-1 rounded text-white mr-2 text-[12px] ' + getStatusStyle(props.node.__status || '')}>
                 {getStatusLetter(props.node.__status)}
               </span>{" "}

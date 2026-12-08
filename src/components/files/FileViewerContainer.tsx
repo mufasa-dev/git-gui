@@ -22,7 +22,6 @@ export type DirectoryEntry = Omit<FileEntry, "lastCommit"> & {
 
 export type ReadmeState = {
   path: string;
-  /** Pasta onde o README está (base dos caminhos relativos). */
   folder: string;
   content: string | null;
   loading: boolean;
@@ -35,6 +34,8 @@ interface FileViewerContainerProps {
   activeBranch?: string;
   branchOptions: string[];
   isCurrentBranch: boolean;
+  isWorktree?: boolean;
+  getChangeStatus?: (path: string, isDir: boolean) => string | undefined;
   selectedFilePath: string[];
   isDirectory: boolean;
   directoryEntries: DirectoryEntry[];
@@ -71,6 +72,29 @@ interface FileViewerContainerProps {
 }
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5];
+
+const CHANGE_BADGES: Record<string, { letter: string; class: string }> = {
+  modified: { letter: "M", class: "bg-yellow-400 text-gray-900" },
+  added: { letter: "A", class: "bg-green-600 text-white" },
+  untracked: { letter: "U", class: "bg-green-600 text-white" },
+  renamed: { letter: "R", class: "bg-blue-600 text-white" },
+  copied: { letter: "C", class: "bg-purple-600 text-white" },
+  conflicted: { letter: "!", class: "bg-orange-600 text-white" },
+};
+
+/** Marcador de alteração local: letra para arquivo, ponto para pasta com algo alterado dentro. */
+function ChangeBadge(props: { status: string; title: string }) {
+  const badge = () => CHANGE_BADGES[props.status] ?? { letter: "M", class: "bg-yellow-400 text-gray-900" };
+  return (
+    <Show when={props.status !== "changed"} fallback={
+      <span class="h-2 w-2 shrink-0 rounded-full bg-yellow-400" title={props.title} />
+    }>
+      <span class={`shrink-0 rounded px-1 text-[11px] font-semibold leading-4 ${badge().class}`} title={props.status}>
+        {badge().letter}
+      </span>
+    </Show>
+  );
+}
 
 function SkeletonBar(props: { class?: string }) {
   return <span class={`block h-3 rounded bg-gray-300/70 dark:bg-gray-700/70 animate-pulse ${props.class ?? ""}`} />;
@@ -127,6 +151,14 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
           </Show>
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
+            <Show when={props.isWorktree}>
+              <span
+                class="mr-1 inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300"
+                title={props.t('file').working_tree_hint}
+              >
+                <i class="fa-solid fa-laptop-code"></i>{props.t('file').working_tree}
+              </span>
+            </Show>
             <Show when={canEdit() && !props.isEditing}>
               <button class={toolbarButton} onClick={() => { props.setIsComparing(false); props.setIsEditing(true); }}
                 title={props.t('file').edit_hint} aria-label={props.t('file').edit_hint}>
@@ -226,6 +258,9 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                               : <i class="fa text-yellow-600 fa-folder"></i>)
                             : <FileIcon fileName={entry.path} />}
                           <span class="truncate max-w-[260px]">{entry.name}</span>
+                          <Show when={props.getChangeStatus?.(entry.path, entry.isDir)}>
+                            {(status) => <ChangeBadge status={status()} title={props.t('file').folder_has_changes} />}
+                          </Show>
                         </div>
                       </td>
                       <td class="p-2 text-gray-500 dark:text-gray-400 text-sm max-w-0 w-full">

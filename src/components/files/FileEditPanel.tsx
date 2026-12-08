@@ -58,6 +58,12 @@ export function FileEditPanel(props: Props) {
     if (!dirty() || saving()) return;
     setSaving(true);
     try {
+      // Se o arquivo mudou no disco desde que o editor abriu (outro editor, git...),
+      // salvar esta cópia desfaria essas mudanças: pede confirmação antes.
+      const onDisk = await readWorktreeFile(props.repoPath, props.filePath).catch(() => null);
+      if (onDisk !== null && toLf(onDisk) !== original() && !window.confirm(props.t("file").changed_on_disk_confirm)) {
+        return;
+      }
       const text = lineEnding() === "\r\n" ? value().replace(/\n/g, "\r\n") : value();
       await saveWorktreeFile(props.repoPath, props.filePath, text);
       setOriginal(value());

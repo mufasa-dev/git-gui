@@ -1,10 +1,12 @@
 use crate::{
-    commands::repo::configure_git_auth_async,
+    commands::{merge::resolve_worktree_path, repo::configure_git_auth_async},
     models::branch::{FileContentResponse, FileMetadataResponse},
     utils::git_command_async,
 };
 use base64::{engine::general_purpose, Engine as _};
 use serde_json::json;
+use std::io::{BufRead, Read};
+use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
@@ -82,7 +84,13 @@ fn is_unsupported_extension(file_path: &str) -> bool {
 }
 
 fn is_binary_bytes(bytes: &[u8]) -> bool {
-    bytes.contains(&0) || std::str::from_utf8(bytes).is_err()
+    if bytes.contains(&0) {
+        return true;
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(_) => false,
+        Err(error) => error.error_len().is_some(),
+    }
 }
 
 fn is_minified_text(bytes: &[u8]) -> bool {
@@ -250,6 +258,116 @@ async fn branch_file_size(repo_path: &str, target: &str) -> Result<usize, String
         .trim()
         .parse::<usize>()
         .map_err(|error| error.to_string())
+}
+
+/// De onde o conteúdo do arquivo é lido: de uma revisão do git (`<branch>:<arquivo>`)
+/// ou direto do disco (working tree), usado quando a branch selecionada é a atual
+/// para mostrar o arquivo como ele está agora, com as alterações não adicionadas.
+enum FileSource {
+    Git { repo_path: String, target: String },
+    Worktree(PathBuf),
+}
+
+impl FileSource {
+    fn new(repo_path: &str, branch: &str, file_path: &str, worktree: Option<bool>) -> Result<Self, String> {
+        if worktree.unwrap_or(false) {
+            let full = resolve_worktree_path(repo_path, file_path)?;
+            if !full.is_file() {
+                return Err(format!("Arquivo não encontrado: {}", file_path));
+            }
+            Ok(FileSource::Worktree(full))
+        } else {
+            Ok(FileSource::Git {
+                repo_path: repo_path.to_string(),
+                target: format!("{}:{}", branch, file_path),
+            })
+        }
+    }
+
+    async fn size(&self) -> Result<usize, String> {
+        match self {
+            FileSource::Git { repo_path, target } => branch_file_size(repo_path, target).await,
+            FileSource::Worktree(full) => std::fs::metadata(full)
+                .map(|metadata| metadata.len() as usize)
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    /// Primeiros bytes do arquivo (até `PREVIEW_MAX_BYTES`) e se ele passa disso.
+    async fn sample(&self) -> Result<(Vec<u8>, bool), String> {
+        match self {
+            FileSource::Git { repo_path, target } => bounded_git_show(repo_path, target).await,
+            FileSource::Worktree(full) => {
+                let full = full.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let file = std::fs::File::open(&full).map_err(|error| error.to_string())?;
+                    let mut bytes = Vec::with_capacity(PREVIEW_MAX_BYTES + 1);
+                    file.take((PREVIEW_MAX_BYTES + 1) as u64)
+                        .read_to_end(&mut bytes)
+                        .map_err(|error| error.to_string())?;
+                    let truncated = bytes.len() > PREVIEW_MAX_BYTES;
+                    if truncated {
+                        bytes.truncate(PREVIEW_MAX_BYTES);
+                    }
+                    Ok((bytes, truncated))
+                })
+                .await
+                .map_err(|error| error.to_string())?
+            }
+        }
+    }
+
+    async fn text_page(&self, start_line: usize) -> Result<(String, usize, bool), String> {
+        match self {
+            FileSource::Git { repo_path, target } => git_text_page(repo_path, target, start_line).await,
+            FileSource::Worktree(full) => {
+                let full = full.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let file = std::fs::File::open(&full).map_err(|error| error.to_string())?;
+                    read_text_page(std::io::BufReader::new(file), start_line)
+                })
+                .await
+                .map_err(|error| error.to_string())?
+            }
+        }
+    }
+}
+
+/// Mesma paginação de `git_text_page`, para um leitor síncrono (arquivo do disco).
+fn read_text_page<R: BufRead>(mut reader: R, start_line: usize) -> Result<(String, usize, bool), String> {
+    let mut raw_line = Vec::new();
+    let mut current_line = 0usize;
+    let mut page_line_count = 0usize;
+    let mut content = Vec::new();
+    let mut has_more = false;
+
+    loop {
+        raw_line.clear();
+        let bytes_read = reader
+            .read_until(b'\n', &mut raw_line)
+            .map_err(|error| error.to_string())?;
+        if bytes_read == 0 {
+            break;
+        }
+
+        if current_line < start_line {
+            current_line += 1;
+            continue;
+        }
+
+        if page_line_count >= PREVIEW_MAX_LINES
+            || content.len().saturating_add(raw_line.len()) > PREVIEW_MAX_BYTES
+        {
+            has_more = true;
+            break;
+        }
+
+        content.extend_from_slice(&raw_line);
+        page_line_count += 1;
+        current_line += 1;
+    }
+
+    Ok((String::from_utf8_lossy(&content).into_owned(), page_line_count, has_more))
 }
 
 #[tauri::command]
@@ -512,6 +630,35 @@ pub async fn list_branch_files(path: String, branch: String) -> Result<Vec<Strin
     Ok(files)
 }
 
+/// Arquivos que existem hoje na pasta do repositório (working tree): os versionados
+/// e os novos ainda não adicionados, sem os ignorados pelo `.gitignore` e sem os
+/// que foram apagados do disco.
+#[tauri::command]
+pub async fn list_worktree_files(path: String) -> Result<Vec<String>, String> {
+    let output = git_command_async(&path)
+        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+    }
+
+    let root = PathBuf::from(&path);
+    let mut seen = std::collections::HashSet::new();
+    let files = String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter(|name| !name.is_empty())
+        // Um arquivo em conflito aparece uma vez por estágio no índice.
+        .filter(|name| seen.insert(name.to_string()))
+        .filter(|name| root.join(name).is_file())
+        .map(|name| name.to_string())
+        .collect();
+
+    Ok(files)
+}
+
 #[tauri::command]
 pub async fn list_branch_files_with_size(
     path: String,
@@ -554,9 +701,10 @@ pub async fn get_branch_file_content(
     path: String,
     branch: String,
     file_path: String,
+    worktree: Option<bool>,
 ) -> Result<FileContentResponse, String> {
-    let target = format!("{}:{}", branch, file_path);
-    let size = branch_file_size(&path, &target).await?;
+    let source = FileSource::new(&path, &branch, &file_path, worktree)?;
+    let size = source.size().await?;
     let ext = file_path
         .rsplit('.')
         .next()
@@ -580,7 +728,7 @@ pub async fn get_branch_file_content(
         });
     }
 
-    let (raw_bytes, byte_truncated) = bounded_git_show(&path, &target).await?;
+    let (raw_bytes, byte_truncated) = source.sample().await?;
     let is_binary = is_binary_bytes(&raw_bytes);
 
     if is_image {
@@ -623,7 +771,7 @@ pub async fn get_branch_file_content(
         });
     }
 
-    let (content, line_count, has_more) = git_text_page(&path, &target, 0).await?;
+    let (content, line_count, has_more) = source.text_page(0).await?;
     Ok(FileContentResponse {
         is_image: false,
         is_binary: false,
@@ -642,9 +790,10 @@ pub async fn get_branch_file_page(
     branch: String,
     file_path: String,
     start_line: usize,
+    worktree: Option<bool>,
 ) -> Result<FileContentResponse, String> {
-    let target = format!("{}:{}", branch, file_path);
-    let size = branch_file_size(&path, &target).await?;
+    let source = FileSource::new(&path, &branch, &file_path, worktree)?;
+    let size = source.size().await?;
 
     if is_unsupported_extension(&file_path) {
         return Ok(FileContentResponse {
@@ -659,7 +808,7 @@ pub async fn get_branch_file_page(
         });
     }
 
-    let (sample, _) = bounded_git_show(&path, &target).await?;
+    let (sample, _) = source.sample().await?;
     if is_binary_bytes(&sample) || is_minified_text(&sample) {
         return Ok(FileContentResponse {
             is_image: false,
@@ -673,7 +822,7 @@ pub async fn get_branch_file_page(
         });
     }
 
-    let (content, line_count, has_more) = git_text_page(&path, &target, start_line).await?;
+    let (content, line_count, has_more) = source.text_page(start_line).await?;
     let next_line = has_more.then_some(start_line.saturating_add(line_count));
     Ok(FileContentResponse {
         is_image: false,
@@ -692,9 +841,10 @@ pub async fn get_file_metadata(
     path: String,
     branch: String,
     file_path: String,
+    worktree: Option<bool>,
 ) -> Result<FileMetadataResponse, String> {
-    let target = format!("{}:{}", branch, file_path);
-    let size = branch_file_size(&path, &target).await?;
+    let source = FileSource::new(&path, &branch, &file_path, worktree)?;
+    let size = source.size().await?;
 
     if is_unsupported_extension(&file_path) {
         return Ok(FileMetadataResponse {
@@ -704,7 +854,7 @@ pub async fn get_file_metadata(
         });
     }
 
-    let (sample, _) = bounded_git_show(&path, &target).await?;
+    let (sample, _) = source.sample().await?;
     let is_binary = is_binary_bytes(&sample);
     let is_minified = !is_binary && is_minified_text(&sample);
 

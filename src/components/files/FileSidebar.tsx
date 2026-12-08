@@ -9,8 +9,8 @@ interface FileSidebarProps {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   filteredFiles: { path: string; status: string }[];
-  /** A árvore de arquivos da branch ainda está carregando. */
   loading?: boolean;
+  showStatus?: boolean;
   selectedFilePath: string[];
   onBranchChange: (branch: string) => void;
   onFileClick: (path: string, isFile: boolean) => void;
@@ -91,7 +91,7 @@ export function FileSidebar(props: FileSidebarProps) {
               selected={props.selectedFilePath} 
               staged={false} 
               defaultOpen={props.searchTerm.length > 1}
-              showStatus={false} 
+              showStatus={!!props.showStatus} 
               selectMode="single"
               onToggle={(path, _selected, isFile) => props.onFileClick(path, isFile)}
             />        
@@ -101,4 +101,4 @@ export function FileSidebar(props: FileSidebarProps) {
       <div class="resize-bar-vertical" onMouseDown={() => props.setIsResizing(true)} />
     </>
   );
-}
+}
