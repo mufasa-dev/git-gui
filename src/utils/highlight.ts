@@ -637,11 +637,319 @@ const robotPatterns = [
     { name: "robot-line", regex: /^.+$/g, formatter: (match: string) => rfLine(match) },
 ];
 
+// ── C# (.cs / .csx) ─────────────────────────────────────────────────────────
+// Tokenizador próprio: o highlighter genérico não distingue tipos, parâmetros,
+// atributos nem tipos nativos. Trabalha linha a linha (sem estado entre linhas).
+
+const CS_EXTENSIONS = ["cs", "csx"];
+
+const CS_COMMENT = "text-green-600 dark:text-green-500 italic";
+const CS_DOC_TAG = "text-gray-500 dark:text-gray-400 not-italic";
+const CS_STRING = "text-amber-600 dark:text-orange-400";
+const CS_KEYWORD = "text-fuchsia-500 dark:text-purple-400";
+const CS_BUILTIN = "text-blue-500 dark:text-sky-400";
+const CS_LITERAL = "text-orange-500";
+const CS_TYPE = "text-teal-500 dark:text-teal-300";
+const CS_METHOD = "text-yellow-500 dark:text-yellow-200";
+const CS_VARIABLE = "text-sky-700 dark:text-sky-300";
+const CS_NUMBER = "text-emerald-600 dark:text-emerald-300";
+const CS_NAMESPACE = "text-gray-500 dark:text-gray-300";
+const CS_PREPROCESSOR = "text-gray-400 dark:text-gray-400";
+const CS_BRACE = "text-yellow-600 dark:text-yellow-400";
+
+const CS_KEYWORDS = new Set([
+    "abstract", "as", "async", "await", "break", "case", "catch", "checked", "class", "const", "continue", "default",
+    "delegate", "do", "else", "enum", "event", "explicit", "extern", "finally", "fixed", "for", "foreach", "goto", "if",
+    "implicit", "in", "interface", "internal", "is", "lock", "namespace", "new", "operator", "out", "override", "params",
+    "partial", "private", "protected", "public", "readonly", "ref", "required", "return", "sealed", "sizeof", "stackalloc",
+    "static", "struct", "switch", "throw", "try", "typeof", "nameof", "unchecked", "unsafe", "using", "virtual", "volatile",
+    "while", "yield",
+]);
+const CS_BUILTIN_TYPES = new Set([
+    "bool", "byte", "sbyte", "char", "decimal", "double", "float", "int", "uint", "nint", "nuint", "long", "ulong",
+    "short", "ushort", "object", "string", "void", "var", "dynamic",
+]);
+const CS_LITERALS = new Set(["true", "false", "null"]);
+const CS_DECLARATION_KEYWORDS = new Set(["class", "struct", "interface", "enum", "record"]);
+
+type CsToken = { kind: string; text: string };
+
+const CS_TOKEN = new RegExp([
+    String.raw`(?<ws>\s+)`,
+    String.raw`(?<doc>\/\/\/.*)`,
+    String.raw`(?<line>\/\/.*)`,
+    String.raw`(?<block>\/\*.*?(?:\*\/|$))`,
+    String.raw`(?<rawstr>\$*"""[\s\S]*?(?:"""|$))`,
+    String.raw`(?<vstr>(?:\$@|@\$|@)"(?:[^"]|"")*(?:"|$))`,
+    String.raw`(?<str>\$?"(?:[^"\\]|\\.)*(?:"|$))`,
+    String.raw`(?<chr>'(?:[^'\\]|\\.)*(?:'|$))`,
+    String.raw`(?<num>0[xX][\da-fA-F_]+[uUlL]*|0[bB][01_]+[uUlL]*|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?[fFdDmMuUlL]*)`,
+    String.raw`(?<id>@?[\p{L}_][\p{L}\p{N}_]*)`,
+    String.raw`(?<pun>=>|\?\?=?|\?\.|::|->|\+\+|--|&&|\|\||==|!=|<=|>=|[\s\S])`,
+].join("|"), "yu");
+
+const csEscape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const csSpan = (cls: string, text: string) => text ? `<span class="${cls}">${csEscape(text)}</span>` : "";
+
+function csTokenize(raw: string): CsToken[] {
+    const tokens: CsToken[] = [];
+    let position = 0;
+    while (position < raw.length) {
+        CS_TOKEN.lastIndex = position;
+        const match = CS_TOKEN.exec(raw);
+        if (!match || !match[0]) {
+            tokens.push({ kind: "pun", text: raw[position] });
+            position++;
+            continue;
+        }
+        const groups = match.groups as Record<string, string | undefined>;
+        const kind = Object.keys(groups).find(key => groups[key] !== undefined) as string;
+        tokens.push({ kind, text: match[0] });
+        position += match[0].length;
+    }
+    return tokens;
+}
+
+/** Comentário de documentação XML (`/// <summary>...`): as tags ficam em cinza. */
+function csDocComment(text: string): string {
+    const escaped = csEscape(text);
+    const body = escaped.replace(/(&lt;\/?[\w:.]+)((?:(?!&gt;).)*?)(\/?&gt;)/g,
+        (_m, open: string, attrs: string, close: string) => `<span class="${CS_DOC_TAG}">${open}${attrs}${close}</span>`);
+    return `<span class="${CS_COMMENT}">${body}</span>`;
+}
+
+/** `$"Olá {nome}!"`: o texto fica como string e o que está entre chaves é colorido como código. */
+function csInterpolated(text: string): string {
+    const quote = text.indexOf('"');
+    let out = csSpan(CS_STRING, text.slice(0, quote + 1));
+    let literal = "";
+    let i = quote + 1;
+    const flush = () => { out += csSpan(CS_STRING, literal); literal = ""; };
+
+    while (i < text.length) {
+        const ch = text[i];
+        if (ch === "{" && text[i + 1] === "{") { literal += "{{"; i += 2; continue; }
+        if (ch === "{") {
+            let depth = 1;
+            let j = i + 1;
+            while (j < text.length && depth > 0) {
+                if (text[j] === "{") depth++;
+                else if (text[j] === "}") depth--;
+                j++;
+            }
+            if (depth !== 0) { literal += text.slice(i); break; }
+            const hole = text.slice(i + 1, j - 1);
+            const format = !hole.includes("?") ? hole.match(/^(.*?)(:[^:()]*|,\s*-?\d+(?::[^:()]*)?)$/) : null;
+            flush();
+            out += csSpan(CS_BRACE, "{");
+            out += format ? csRender(format[1]) + csSpan(CS_STRING, format[2]) : csRender(hole);
+            out += csSpan(CS_BRACE, "}");
+            i = j;
+            continue;
+        }
+        literal += ch;
+        i++;
+    }
+    flush();
+    return out;
+}
+
+function csRender(raw: string): string {
+    const tokens = csTokenize(raw);
+    const isTrivia = (token: CsToken) => ["ws", "doc", "line", "block"].includes(token.kind);
+    const prevSig: number[] = [];
+    const nextSig: number[] = [];
+    let last = -1;
+    tokens.forEach((token, index) => { prevSig[index] = last; if (!isTrivia(token)) last = index; });
+    last = -1;
+    for (let index = tokens.length - 1; index >= 0; index--) { nextSig[index] = last; if (!isTrivia(tokens[index])) last = index; }
+
+    const lineHas = (regex: RegExp) => regex.test(raw);
+    const hasPatternContext = lineHas(/\bis\b|=>/);
+
+    /** `Metodo<T>(` — o `<` de uma chamada genérica, não de uma comparação. */
+    const isGenericCall = (index: number): boolean => {
+        const start = nextSig[index];
+        if (start < 0 || tokens[start].text !== "<") return false;
+        let depth = 0;
+        for (let k = start; k >= 0 && k < tokens.length; k = nextSig[k]) {
+            const token = tokens[k];
+            if (token.text === "<") depth++;
+            else if (token.text === ">") {
+                depth--;
+                if (depth === 0) return nextSig[k] >= 0 && tokens[nextSig[k]].text === "(";
+            } else if (token.kind !== "id" && ![",", ".", "?", "[", "]"].includes(token.text)) return false;
+        }
+        return false;
+    };
+
+    let out = "";
+    let namespaceMode = false;
+    let newChain = false;
+    let attributeDepth = 0;
+    let attributeParen = 0;
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        const prev = prevSig[i] >= 0 ? tokens[prevSig[i]] : undefined;
+        const next = nextSig[i] >= 0 ? tokens[nextSig[i]] : undefined;
+        const prevText = prev?.text;
+        const nextText = next?.text;
+
+        if (!isTrivia(token) && token.kind !== "id" && token.text !== ".") newChain = false;
+
+        switch (token.kind) {
+            case "ws": out += token.text; continue;
+            case "doc": out += csDocComment(token.text); continue;
+            case "line": case "block": out += csSpan(CS_COMMENT, token.text); continue;
+            case "rawstr": case "chr": out += csSpan(CS_STRING, token.text); continue;
+            case "vstr": case "str":
+                out += /^(?:\$|@\$)/.test(token.text) ? csInterpolated(token.text) : csSpan(CS_STRING, token.text);
+                continue;
+            case "num": out += csSpan(CS_NUMBER, token.text); continue;
+            case "pun": {
+                const p = token.text;
+                if (p === ";" || p === "{" || p === "=") namespaceMode = false;
+                if (p === "[") {
+                    if (attributeDepth > 0) attributeDepth++;
+                    else if ((!prev || [",", "(", "]", "{", ";", "}"].includes(prevText as string))
+                        && next && next.kind === "id"
+                        && /^(?:[A-Z@]|assembly$|module$|return$|field$|property$|method$|param$|type$|event$)/.test(next.text)) {
+                        attributeDepth = 1;
+                        attributeParen = 0;
+                    }
+                } else if (p === "]" && attributeDepth > 0) attributeDepth--;
+                else if (p === "(" && attributeDepth > 0) attributeParen++;
+                else if (p === ")" && attributeDepth > 0) attributeParen = Math.max(0, attributeParen - 1);
+
+                out += p === "{" || p === "}" ? csSpan(CS_BRACE, p) : csEscape(p);
+                continue;
+            }
+        }
+
+        // ── identificadores ──
+        const text = token.text;
+        const word = text.startsWith("@") ? text.slice(1) : text;
+        const verbatim = text.startsWith("@");
+        const afterDot = prevText === "." || prevText === "?.";
+        const isPascal = /^[A-Z]/.test(word);
+        const startsNewChain = !verbatim && !afterDot && word === "new";
+
+        // atributos: [Fact], [HttpGet("x")], [return: NotNull]
+        if (attributeDepth > 0 && attributeParen === 0 && !afterDot || attributeDepth > 0 && attributeParen === 0 && prevText === ".") {
+            if (nextText === ":" && prevText === "[") { out += csSpan(CS_KEYWORD, text); continue; }
+            if (["[", ",", ":", "."].includes(prevText as string)) { out += csSpan(CS_TYPE, text); continue; }
+        }
+
+        // namespace A.B.C; / using System.Linq; (não `using var x` nem `using (...)`)
+        if (!verbatim && (word === "namespace" || word === "using") && !afterDot) {
+            out += csSpan(CS_KEYWORD, text);
+            if (word === "namespace" || (next && next.kind === "id" && next.text !== "var")) namespaceMode = true;
+            continue;
+        }
+        if (namespaceMode) {
+            out += csSpan(word === "static" ? CS_KEYWORD : CS_NAMESPACE, text);
+            continue;
+        }
+
+        if (verbatim) { out += csSpan(CS_VARIABLE, text); continue; }
+
+        // new Tipo(...), new Ns.Tipo<T>(...)
+        if (newChain && word !== "new") {
+            if (CS_BUILTIN_TYPES.has(word)) { out += csSpan(CS_BUILTIN, text); continue; }
+            if (!CS_KEYWORDS.has(word) && !CS_LITERALS.has(word)) { out += csSpan(CS_TYPE, text); continue; }
+        }
+
+        if (!afterDot) {
+            if (CS_LITERALS.has(word)) { out += csSpan(CS_LITERAL, text); continue; }
+            if (word === "this" || word === "base") { out += csSpan(CS_BUILTIN, text); continue; }
+            if (CS_BUILTIN_TYPES.has(word)) { out += csSpan(CS_BUILTIN, text); continue; }
+
+            // nome logo depois de class/struct/interface/enum/record
+            if (prev && prev.kind === "id" && CS_DECLARATION_KEYWORDS.has(prevText as string)) {
+                out += csSpan(CS_TYPE, text);
+                continue;
+            }
+
+            let keyword = CS_KEYWORDS.has(word);
+            if (!keyword) {
+                switch (word) {
+                    case "get": case "set": case "init": keyword = [";", "{", "=>"].includes(nextText as string); break;
+                    case "record": keyword = next?.kind === "id"; break;
+                    case "with": keyword = nextText === "{"; break;
+                    case "when": keyword = !["=", ",", ";", ")"].includes(nextText as string); break;
+                    case "global": keyword = nextText === "::"; break;
+                    case "from": keyword = next?.kind === "id" && lineHas(/\bfrom\s+\S+\s+in\b/); break;
+                    case "where": case "select": case "orderby": case "group": case "into": case "join":
+                    case "ascending": case "descending": case "equals": case "let":
+                        keyword = !!next && !["(", ")", "=", ",", ";", ".", "}", ":"].includes(nextText as string) || (word === "where" && nextText === ":"); break;
+                    case "by": keyword = lineHas(/\bgroup\b/); break;
+                    case "on": keyword = lineHas(/\bjoin\b/) && next?.kind === "id"; break;
+                    case "and": case "or": case "not":
+                        keyword = hasPatternContext && !!next && !["=", ",", ";", "."].includes(nextText as string); break;
+                }
+            }
+            if (keyword) {
+                out += csSpan(CS_KEYWORD, text);
+                if (startsNewChain) newChain = true;
+                continue;
+            }
+        }
+
+        // métodos (declaração ou chamada), inclusive genéricos: Metodo<T>(...)
+        if (nextText === "(" || isGenericCall(i)) { out += csSpan(CS_METHOD, text); continue; }
+
+        if (isPascal) {
+            if (afterDot) {
+                // Namespace.Tipo variavel / Tipo<T> → tipo qualificado; senão é propriedade/membro
+                const nextIsName = next?.kind === "id" && !CS_KEYWORDS.has(next.text) && !CS_LITERALS.has(next.text)
+                    && !["is", "as", "and", "or", "not", "when", "in"].includes(next.text);
+                out += csSpan(nextIsName || nextText === "<" ? CS_TYPE : CS_VARIABLE, text);
+            } else if (nextText === "=" && ["{", ",", "(", undefined].includes(prevText)) {
+                // inicializador de objeto: new Dto { Nome = "x" }
+                out += csSpan(CS_VARIABLE, text);
+            } else if (
+                // nome de propriedade/campo logo depois do tipo: `public string Name { get; set; }`
+                prev && [";", "{", "=>", "="].includes(nextText as string)
+                && ((prev.kind === "id" && !CS_KEYWORDS.has(prev.text) && !CS_LITERALS.has(prev.text)) || [">", "?", "]"].includes(prev.text))
+            ) {
+                out += csSpan(CS_VARIABLE, text);
+            } else {
+                out += csSpan(CS_TYPE, text);
+            }
+            continue;
+        }
+
+        // variáveis, parâmetros e membros em minúsculas
+        out += csSpan(CS_VARIABLE, text);
+    }
+
+    return out;
+}
+
+const CS_PREPROCESSOR_REGEX = /^\s*#\s*(?:region|endregion|if|else|elif|endif|define|undef|pragma|nullable|warning|error|line)\b/;
+
+function csLine(escaped: string): string {
+    if (!escaped.trim()) return escaped;
+    const raw = escaped.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    if (CS_PREPROCESSOR_REGEX.test(raw)) {
+        const indent = (raw.match(/^\s*/) || [""])[0];
+        return indent + csSpan(CS_PREPROCESSOR, raw.slice(indent.length));
+    }
+    return csRender(raw);
+}
+
+const csharpPatterns = [
+    hunkHeaderPattern,
+    { name: "cs-line", regex: /^.+$/g, formatter: (match: string) => csLine(match) },
+];
+
 function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     let ext = getExtension(fileName)
     const baseName = (fileName.split(/[\\/]/).pop() || "").toLowerCase();
     if (RUBY_EXTENSIONS.includes(ext) || RUBY_FILE_NAMES.includes(baseName)) return rubyPatterns;
     if (ROBOT_EXTENSIONS.includes(ext)) return robotPatterns;
+    if (CS_EXTENSIONS.includes(ext)) return csharpPatterns;
     if (ext == 'md') return mdPatterns;
     if (ext == 'json') return jsonPatterns;
     if (ext === 'yml' || ext === 'yaml') return ymlPatterns;
