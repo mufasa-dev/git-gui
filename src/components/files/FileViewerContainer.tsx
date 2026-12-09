@@ -262,7 +262,7 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                               ? <img src={claudeIcon} alt="" class="h-4 w-4" />
                               : <i class="fa text-yellow-600 fa-folder"></i>)
                             : <FileIcon fileName={entry.path} />}
-                          <span class="truncate max-w-[260px]">{entry.name}</span>
+                          <span class="block w-max max-w-[clamp(180px,30vw,520px)] truncate" title={entry.name}>{entry.name}</span>
                           <Show when={props.getChangeStatus?.(entry.path, entry.isDir)}>
                             {(status) => <ChangeBadge status={status()} title={props.t('file').folder_has_changes} />}
                           </Show>

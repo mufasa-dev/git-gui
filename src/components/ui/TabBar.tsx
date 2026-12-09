@@ -26,9 +26,6 @@ export function getRepoTabLabel(name: string): string {
   const roleLabel = REPO_ROLE_LABELS[lastPart.toLowerCase()];
   if (roleLabel) return roleLabel;
 
-  const managerPart = [...parts].reverse().find((part) => /construmanager/i.test(part));
-  if (managerPart) return formatRepoPart(managerPart);
-
   return formatRepoPart(lastPart);
 }
 
