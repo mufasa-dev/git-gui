@@ -46,6 +46,11 @@ pub fn open_file_manager(path: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let program = "open";
 
+    #[cfg(target_os = "windows")]
+    let path = path.replace('/', "\\");
+    #[cfg(not(target_os = "windows"))]
+    let path = path;
+
     Command::new(program)
         .arg(&path)
         .spawn()
