@@ -12,6 +12,7 @@ import {
   getCachedProjectData,
   loadProjectData,
   normalizeProjectPath,
+  branchForProject,
 } from "../services/multiDashboardService";
 import { getCommitDetails } from "../services/gitService";
 import { getGravatarUrl } from "../services/gravatarService";
@@ -27,6 +28,7 @@ import LanguageBar from "../components/Dashboard/LanguageBar";
 import ProjectCommitsDonut from "../components/Dashboard/ProjectCommitsDonut";
 import { UserProfileDialog } from "../components/Config/UserProfile";
 import MultiDashboardEditor from "../components/Dashboard/MultiDashboardEditor";
+import ProjectBranchSelect from "../components/Dashboard/ProjectBranchSelect";
 import Dialog from "../components/ui/Dialog";
 import ConfirmModal from "../components/ui/ConfirmModal";
 import CommitsModalList from "../components/commits/CommitsModalList";
@@ -153,18 +155,23 @@ export default function MultiDashboard(props: Props) {
     if (!dashboard) return;
 
     for (const projectPath of dashboard.projects) {
-      const cached = getCachedProjectData(projectPath);
+      const branch = branchForProject(dashboard, projectPath);
+      const cached = getCachedProjectData(projectPath, branch);
+      const previous = projectData()[normalizeProjectPath(projectPath)];
       // Mantém os dados antigos na tela (com spinner) enquanto recarrega.
-      setProject({ ...(cached ?? emptyProjectData(projectPath)), path: projectPath, status: "loading" });
-      void loadProjectData(projectPath, force).then(setProject);
+      setProject({ ...(cached ?? previous ?? emptyProjectData(projectPath)), path: projectPath, status: "loading" });
+      void loadProjectData(projectPath, force, branch).then(data => {
+        // Ignora respostas de uma branch que já foi trocada enquanto carregava.
+        if (branchForProject(activeDashboard(), projectPath) === branch) setProject(data);
+      });
     }
   };
 
-  // Recarrega quando troca de dashboard ou quando a lista de projetos muda.
+  // Recarrega quando troca de dashboard ou quando os projetos/branches mudam.
   createEffect(on(
     () => {
       const dashboard = activeDashboard();
-      return dashboard ? `${dashboard.id}|${dashboard.projects.join("|")}` : null;
+      return dashboard ? `${dashboard.id}|${dashboard.projects.join("|")}|${JSON.stringify(dashboard.branches ?? {})}` : null;
     },
     (key, previousKey) => {
       if (!key) return;
@@ -290,7 +297,7 @@ export default function MultiDashboard(props: Props) {
     setEditorOpen(true);
   };
 
-  const handleSave = (data: { name: string; projects: string[] }) => {
+  const handleSave = (data: { name: string; projects: string[]; branches: Record<string, string> }) => {
     const current = editing();
     const now = Date.now();
     if (current) {
@@ -342,9 +349,25 @@ export default function MultiDashboard(props: Props) {
     const dashboard = activeDashboard();
     if (!dashboard) return;
     const key = normalizeProjectPath(projectPath);
-    persist(dashboards().map(d => d.id === dashboard.id
-      ? { ...d, projects: d.projects.filter(p => normalizeProjectPath(p) !== key), updatedAt: Date.now() }
-      : d));
+    persist(dashboards().map(d => {
+      if (d.id !== dashboard.id) return d;
+      const { [key]: _removed, ...branches } = d.branches ?? {};
+      return { ...d, projects: d.projects.filter(p => normalizeProjectPath(p) !== key), branches, updatedAt: Date.now() };
+    }));
+  };
+
+  /** Troca a branch lida de um projeto no dashboard atual (não faz checkout). */
+  const setProjectBranch = (projectPath: string, branch: string | undefined) => {
+    const dashboard = activeDashboard();
+    if (!dashboard) return;
+    const key = normalizeProjectPath(projectPath);
+    persist(dashboards().map(d => {
+      if (d.id !== dashboard.id) return d;
+      const branches = { ...(d.branches ?? {}) };
+      if (branch) branches[key] = branch;
+      else delete branches[key];
+      return { ...d, branches, updatedAt: Date.now() };
+    }));
   };
 
   // ── Commits (modais) ─────────────────────────────────────────────────────
@@ -574,17 +597,24 @@ export default function MultiDashboard(props: Props) {
                               </div>
                             </td>
                             <td>
-                              <Show when={row.project.status !== "error"} fallback={
-                                <span class="text-red-500" title={row.project.error}><i class="fa-solid fa-triangle-exclamation mr-1"></i>{md().load_error}</span>
-                              }>
-                                <span class="font-mono text-[11px]">{row.project.branch || "—"}</span>
+                              <div class="flex items-center gap-1.5">
+                                <ProjectBranchSelect
+                                  class="max-w-[220px]"
+                                  path={row.project.path}
+                                  currentHint={row.project.currentBranch}
+                                  value={branchForProject(activeDashboard(), row.project.path)}
+                                  onChange={branch => setProjectBranch(row.project.path, branch)}
+                                />
+                                <Show when={row.project.status === "error"}>
+                                  <i class="fa-solid fa-triangle-exclamation text-red-500" title={`${md().load_error}: ${row.project.error ?? ""}`}></i>
+                                </Show>
                                 <Show when={row.project.ahead > 0}>
-                                  <span class="ml-1.5 text-[10px] text-green-500" title="ahead">↑{row.project.ahead}</span>
+                                  <span class="text-[10px] text-green-500" title="ahead">↑{row.project.ahead}</span>
                                 </Show>
                                 <Show when={row.project.behind > 0}>
-                                  <span class="ml-1 text-[10px] text-orange-400" title="behind">↓{row.project.behind}</span>
+                                  <span class="text-[10px] text-orange-400" title="behind">↓{row.project.behind}</span>
                                 </Show>
-                              </Show>
+                              </div>
                             </td>
                             <td>
                               <div class="flex items-center gap-2">

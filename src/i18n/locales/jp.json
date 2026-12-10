@@ -1410,6 +1410,13 @@
     "period_90d": "90日",
     "period_1y": "1年",
     "period_all": "すべて",
-    "no_commits_period": "この期間のコミットはありません"
+    "no_commits_period": "この期間のコミットはありません",
+    "current_branch": "現在のブランチ",
+    "checked_out": "現在",
+    "search_branch": "ブランチを検索...",
+    "local_branches": "ローカル",
+    "remote_branches": "リモート",
+    "current_branch_hint": "プロジェクトの現在のブランチを表示中。クリックで別のブランチを選択（チェックアウトはしません）。",
+    "custom_branch_hint": "このダッシュボード専用に選んだブランチ（プロジェクトでチェックアウトはしません）。"
   }
 }

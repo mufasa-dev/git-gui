@@ -1410,6 +1410,13 @@
     "period_90d": "90d",
     "period_1y": "1 year",
     "period_all": "All",
-    "no_commits_period": "No commits in this period"
+    "no_commits_period": "No commits in this period",
+    "current_branch": "Current branch",
+    "checked_out": "current",
+    "search_branch": "Search branch...",
+    "local_branches": "Local",
+    "remote_branches": "Remote",
+    "current_branch_hint": "Following the project's current branch. Click to choose another (no checkout).",
+    "custom_branch_hint": "Branch chosen only for this dashboard (no checkout in the project)."
   }
 }

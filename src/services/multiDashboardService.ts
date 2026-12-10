@@ -1,4 +1,5 @@
-import { getCommits, getRepositorySnapshot, listBranchFilesWithSize } from "./gitService";
+import { getBranches, getCommits, getCurrentBranch, getRemoteBranches, getRepositorySnapshot, listBranchFilesWithSize } from "./gitService";
+import type { MultiDashboardConfig } from "../models/MultiDashboard.model";
 import type { MultiDashboardProjectData } from "../models/MultiDashboard.model";
 
 /** Mesmo limite do dashboard de um projeto só. */
@@ -47,16 +48,53 @@ export const emptyProjectData = (repoPath: string): MultiDashboardProjectData =>
   files: [],
 });
 
-export function getCachedProjectData(repoPath: string): MultiDashboardProjectData | undefined {
-  return cache.get(normalizeProjectPath(repoPath));
+const cacheKey = (repoPath: string, branch?: string) => `${normalizeProjectPath(repoPath)}|${branch ?? ""}`;
+
+/** Branch escolhida para o projeto no dashboard (`undefined` = branch atual). */
+export const branchForProject = (dashboard: MultiDashboardConfig | null | undefined, repoPath: string) =>
+  dashboard?.branches?.[normalizeProjectPath(repoPath)];
+
+export function getCachedProjectData(repoPath: string, branch?: string): MultiDashboardProjectData | undefined {
+  return cache.get(cacheKey(repoPath, branch));
 }
 
-async function fetchProjectData(repoPath: string): Promise<MultiDashboardProjectData> {
+const cleanBranchName = (name: string) => name.replace(/^\*\s*/, "").trim();
+
+export type BranchOptions = { current: string; local: string[]; remote: string[] };
+const branchOptionsCache = new Map<string, { at: number; promise: Promise<BranchOptions> }>();
+
+/** Branches locais e remotas do projeto (para o seletor). Cache curto de 1 min. */
+export function loadBranchOptions(repoPath: string, force = false): Promise<BranchOptions> {
+  const key = normalizeProjectPath(repoPath);
+  const cached = branchOptionsCache.get(key);
+  if (!force && cached && Date.now() - cached.at < 60_000) return cached.promise;
+
+  const promise = Promise.all([
+    getCurrentBranch(repoPath).catch(() => ""),
+    getBranches(repoPath).catch(() => [] as string[]),
+    getRemoteBranches(repoPath).catch(() => [] as string[]),
+  ]).then(([current, localRaw, remoteRaw]) => {
+    const local = [...new Set(localRaw.map(cleanBranchName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const localSet = new Set(local);
+    const remote = [...new Set(remoteRaw.map(cleanBranchName))]
+      .filter(name => name && !name.includes("->") && !name.endsWith("/HEAD"))
+      // Esconde remotas que já existem como branch local (origin/main quando há main).
+      .filter(name => !localSet.has(name.slice(name.indexOf("/") + 1)))
+      .sort((a, b) => a.localeCompare(b));
+    return { current: cleanBranchName(current), local, remote };
+  });
+  promise.catch(() => branchOptionsCache.delete(key));
+  branchOptionsCache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
+async function fetchProjectData(repoPath: string, requestedBranch?: string): Promise<MultiDashboardProjectData> {
   const name = projectNameFromPath(repoPath);
   try {
     const snapshot = await getRepositorySnapshot(repoPath);
-    const branch = (snapshot.activeBranch || "").replace("* ", "");
-    const branchStatus = snapshot.branches.find(b => b.name.replace("* ", "") === branch);
+    const currentBranch = cleanBranchName(snapshot.activeBranch || "");
+    const branch = requestedBranch || currentBranch;
+    const branchStatus = snapshot.branches.find(b => cleanBranchName(b.name) === branch);
 
     // Repositório sem commits ainda: não há branch para consultar.
     const [rawCommits, rawFiles] = branch
@@ -77,6 +115,7 @@ async function fetchProjectData(repoPath: string): Promise<MultiDashboardProject
       name,
       status: "ready",
       branch: branch || undefined,
+      currentBranch: currentBranch || undefined,
       branchesCount: snapshot.branches.length,
       remoteBranchesCount: snapshot.remoteBranches?.length ?? 0,
       localChangesCount: snapshot.localChangesCount ?? snapshot.localChanges?.length ?? 0,
@@ -90,6 +129,7 @@ async function fetchProjectData(repoPath: string): Promise<MultiDashboardProject
   } catch (error) {
     return {
       ...emptyProjectData(repoPath),
+      branch: requestedBranch,
       status: "error",
       error: typeof error === "string" ? error : String(error),
       loadedAt: Date.now(),
@@ -101,8 +141,8 @@ async function fetchProjectData(repoPath: string): Promise<MultiDashboardProject
  * Carrega os dados de um projeto. Reaproveita o cache (até 5 min) a menos que
  * `force` seja true. Chamadas simultâneas para o mesmo projeto compartilham a Promise.
  */
-export function loadProjectData(repoPath: string, force = false): Promise<MultiDashboardProjectData> {
-  const key = normalizeProjectPath(repoPath);
+export function loadProjectData(repoPath: string, force = false, branch?: string): Promise<MultiDashboardProjectData> {
+  const key = cacheKey(repoPath, branch);
   const cached = cache.get(key);
   if (!force && cached?.status === "ready" && cached.loadedAt && Date.now() - cached.loadedAt < CACHE_TTL_MS) {
     return Promise.resolve(cached);
@@ -111,7 +151,7 @@ export function loadProjectData(repoPath: string, force = false): Promise<MultiD
   const existing = inFlight.get(key);
   if (existing) return existing;
 
-  const promise = runLimited(() => fetchProjectData(repoPath))
+  const promise = runLimited(() => fetchProjectData(repoPath, branch))
     .then(data => {
       cache.set(key, data);
       return data;

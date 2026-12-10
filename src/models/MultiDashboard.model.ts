@@ -4,6 +4,11 @@ export type MultiDashboardConfig = {
   name: string;
   /** Caminhos dos repositórios exibidos (abertos em abas ou não). */
   projects: string[];
+  /**
+   * Branch lida em cada projeto, chaveada pelo caminho normalizado
+   * (`normalizeProjectPath`). Sem entrada = branch atual (checkout) do projeto.
+   */
+  branches?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
 };
@@ -14,7 +19,10 @@ export type MultiDashboardProjectData = {
   name: string;
   status: "loading" | "ready" | "error";
   error?: string;
+  /** Branch cujos dados estão sendo exibidos. */
   branch?: string;
+  /** Branch em checkout no projeto (pode ser diferente de `branch`). */
+  currentBranch?: string;
   branchesCount: number;
   remoteBranchesCount: number;
   localChangesCount: number;

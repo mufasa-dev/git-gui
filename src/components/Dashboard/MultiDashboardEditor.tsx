@@ -7,6 +7,7 @@ import { MultiDashboardConfig } from "../../models/MultiDashboard.model";
 import { validateRepo } from "../../services/gitService";
 import { normalizeProjectPath, projectNameFromPath } from "../../services/multiDashboardService";
 import { notify } from "../../utils/notifications";
+import ProjectBranchSelect from "./ProjectBranchSelect";
 
 type Props = {
   open: boolean;
@@ -15,7 +16,7 @@ type Props = {
   /** Projetos abertos nas abas (sugestões rápidas). */
   openRepos: Repo[];
   onClose: () => void;
-  onSave: (data: { name: string; projects: string[] }) => void;
+  onSave: (data: { name: string; projects: string[]; branches: Record<string, string> }) => void;
 };
 
 export default function MultiDashboardEditor(props: Props) {
@@ -24,6 +25,8 @@ export default function MultiDashboardEditor(props: Props) {
 
   const [name, setName] = createSignal("");
   const [selected, setSelected] = createSignal<string[]>([]);
+  /** Branch escolhida por projeto (chave = caminho normalizado). */
+  const [branches, setBranches] = createSignal<Record<string, string>>({});
   const [adding, setAdding] = createSignal(false);
 
   // Reinicia o formulário sempre que o diálogo abre. O resto fica em `untrack`
@@ -33,6 +36,7 @@ export default function MultiDashboardEditor(props: Props) {
     untrack(() => {
       setName(props.initial?.name ?? "");
       setSelected(props.initial?.projects ?? props.openRepos.map(repo => repo.path));
+      setBranches({ ...(props.initial?.branches ?? {}) });
     });
   }));
 
@@ -85,11 +89,25 @@ export default function MultiDashboardEditor(props: Props) {
     }
   };
 
+  const branchOf = (repoPath: string) => branches()[normalizeProjectPath(repoPath)];
+  const setBranchOf = (repoPath: string, branch: string | undefined) => {
+    const key = normalizeProjectPath(repoPath);
+    setBranches(prev => {
+      const next = { ...prev };
+      if (branch) next[key] = branch;
+      else delete next[key];
+      return next;
+    });
+  };
+
   const canSave = () => name().trim().length > 0 && selected().length > 0;
 
   const save = () => {
     if (!canSave()) return;
-    props.onSave({ name: name().trim(), projects: selected() });
+    // Guarda só as branches dos projetos que continuam selecionados.
+    const keys = new Set(selected().map(normalizeProjectPath));
+    const kept = Object.fromEntries(Object.entries(branches()).filter(([key]) => keys.has(key)));
+    props.onSave({ name: name().trim(), projects: selected(), branches: kept });
   };
 
   return (
@@ -98,7 +116,7 @@ export default function MultiDashboardEditor(props: Props) {
       onClose={props.onClose}
       title={props.initial ? md().edit_dashboard : md().new_dashboard}
       icon="fa-solid fa-chart-column"
-      width="560px"
+      width="680px"
     >
       <div class="flex flex-col gap-5 text-sm dark:text-gray-200">
         <label class="flex flex-col gap-1.5">
@@ -132,10 +150,16 @@ export default function MultiDashboardEditor(props: Props) {
                 <label class="flex cursor-pointer items-center gap-3 border-b border-gray-100 px-3 py-2 last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-700/40">
                   <input type="checkbox" class="h-4 w-4 accent-blue-500" checked={isSelected(repo.path)} onChange={() => toggle(repo.path)} />
                   <i class="fa-solid fa-code-branch text-xs text-blue-400"></i>
-                  <div class="min-w-0">
+                  <div class="min-w-0 flex-1">
                     <div class="truncate font-medium">{repo.name}</div>
                     <div class="truncate text-[11px] text-gray-500" title={repo.path}>{repo.path}</div>
                   </div>
+                  <Show when={isSelected(repo.path)}>
+                    {/* preventDefault: clicar no seletor não deve marcar/desmarcar o checkbox do label */}
+                    <div class="w-44 shrink-0" onClick={e => e.preventDefault()}>
+                      <ProjectBranchSelect class="w-full" path={repo.path} currentHint={repo.activeBranch?.replace(/^\*\s*/, "")} value={branchOf(repo.path)} onChange={branch => setBranchOf(repo.path, branch)} />
+                    </div>
+                  </Show>
                 </label>
               )}
             </For>
@@ -165,6 +189,9 @@ export default function MultiDashboardEditor(props: Props) {
                   <div class="min-w-0 flex-1">
                     <div class="truncate font-medium">{projectNameFromPath(projectPath)}</div>
                     <div class="truncate text-[11px] text-gray-500" title={projectPath}>{projectPath}</div>
+                  </div>
+                  <div class="w-44 shrink-0">
+                    <ProjectBranchSelect class="w-full" path={projectPath} value={branchOf(projectPath)} onChange={branch => setBranchOf(projectPath, branch)} />
                   </div>
                   <button class="text-gray-400 transition-colors hover:text-red-500" title={t("common").delete} onClick={() => toggle(projectPath)}>
                     <i class="fa-solid fa-xmark"></i>
