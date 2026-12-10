@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import CommitMessage from "../ui/CommitMessage";
 import { getGravatarUrl } from "../../services/gravatarService";
 import { Commit } from "../../models/Commit.model";
@@ -57,6 +57,16 @@ export default function CommitsModalList(props: { commits: Commit[]; onSelectCom
                       <i class="fa-regular fa-user mr-1"></i>
                       {commit.author}
                     </span>
+                    {/* Dashboard multi-projeto: mostra de qual projeto é o commit */}
+                    <Show when={(commit as any)._projectName}>
+                      <span
+                        class="inline-flex min-w-0 items-center gap-1.5 truncate rounded-full border border-gray-300 px-2 py-px text-[10px] font-semibold text-gray-600 dark:border-gray-600 dark:text-gray-300"
+                        title={(commit as any)._projectPath}
+                      >
+                        <span class="h-2 w-2 shrink-0 rounded-full" style={{ background: (commit as any)._projectColor || "#9ca3af" }}></span>
+                        <span class="truncate">{(commit as any)._projectName}</span>
+                      </span>
+                    </Show>
                   </div>
                 </div>
               </div>

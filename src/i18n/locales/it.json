@@ -1417,6 +1417,7 @@
     "local_branches": "Locali",
     "remote_branches": "Remoti",
     "current_branch_hint": "Segue il branch corrente del progetto. Clicca per sceglierne un altro (nessun checkout).",
-    "custom_branch_hint": "Branch scelto solo per questa dashboard (nessun checkout nel progetto)."
+    "custom_branch_hint": "Branch scelto solo per questa dashboard (nessun checkout nel progetto).",
+    "all_projects": "Tutti"
   }
 }

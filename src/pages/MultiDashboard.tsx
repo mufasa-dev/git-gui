@@ -26,7 +26,7 @@ import HourlyActivityChart from "../components/Dashboard/HourlyActivityChart";
 import CommitTypeDistribution from "../components/Dashboard/CommitDistributionBar";
 import LanguageBar from "../components/Dashboard/LanguageBar";
 import ProjectCommitsDonut from "../components/Dashboard/ProjectCommitsDonut";
-import { UserProfileDialog } from "../components/Config/UserProfile";
+import { UserProfileDialog, UserProfileSource } from "../components/Config/UserProfile";
 import MultiDashboardEditor from "../components/Dashboard/MultiDashboardEditor";
 import ProjectBranchSelect from "../components/Dashboard/ProjectBranchSelect";
 import Dialog from "../components/ui/Dialog";
@@ -43,6 +43,8 @@ const PROJECT_COLORS = [
 const colorFor = (index: number) => PROJECT_COLORS[index % PROJECT_COLORS.length];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Valor especial do seletor de projeto do perfil: todos os projetos juntos. */
+const ALL_PROJECTS = "__all__";
 
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -405,7 +407,8 @@ export default function MultiDashboard(props: Props) {
       .map(item => item.path);
     if (!ranked.length) return;
     setProfileUser({ name: contributor.name, email: contributor.email, projects: ranked });
-    setProfileProject(ranked[0]);
+    // Com mais de um projeto, abre direto na visão "Todos".
+    setProfileProject(ranked.length > 1 ? ALL_PROJECTS : ranked[0]);
   };
 
   const closeProfile = () => {
@@ -413,9 +416,28 @@ export default function MultiDashboard(props: Props) {
     setProfileProject(null);
   };
 
+  const repoFor = (projectPath: string): Repo => {
+    const project = projects().find(p => p.path === projectPath);
+    return { path: projectPath, name: project?.name ?? projectPath, branches: [], activeBranch: project?.branch };
+  };
+
   const profileRepo = (): Repo => {
-    const project = projects().find(p => p.path === profileProject());
-    return { path: profileProject() ?? "", name: project?.name ?? "", branches: [], activeBranch: project?.branch };
+    const selected = profileProject();
+    return repoFor(selected && selected !== ALL_PROJECTS ? selected : profileUser()?.projects[0] ?? "");
+  };
+
+  /** Projetos da pessoa para a visão "Todos" do perfil. */
+  const profileSources = (): UserProfileSource[] | undefined => {
+    if (profileProject() !== ALL_PROJECTS) return undefined;
+    return projects()
+      .filter(project => profileUser()?.projects.includes(project.path))
+      .map(project => ({ repo: repoFor(project.path), branch: project.branch || "", color: project.color }));
+  };
+
+  /** Marca os commits com a cor do projeto antes de abrir a lista. */
+  const showCommitsModal = (commits: any[]) => {
+    const colors = new Map(projects().map(project => [project.path, project.color]));
+    setModalCommits(commits.map(commit => ({ ...commit, _projectColor: colors.get(commit._projectPath) })));
   };
 
   const isOpenInTab = (projectPath: string) =>
@@ -669,7 +691,7 @@ export default function MultiDashboard(props: Props) {
               {/* Gráficos agregados */}
               <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <Panel loading={anyLoading()} class="h-[300px] xl:col-span-2">
-                  <ContributionGraph commits={mergedCommits()} openCommits={commits => setModalCommits(commits)} />
+                  <ContributionGraph commits={mergedCommits()} openCommits={showCommitsModal} />
                 </Panel>
                 <Panel loading={anyLoading()} class="h-[300px]">
                   <h4 class="mb-0 flex items-center gap-2 font-bold">
@@ -708,7 +730,7 @@ export default function MultiDashboard(props: Props) {
                 </Panel>
 
                 <Panel loading={anyLoading()} class="h-[300px] xl:col-span-2">
-                  <ActivityChart commits={mergedCommits()} openCommits={commits => setModalCommits(commits)} />
+                  <ActivityChart commits={mergedCommits()} openCommits={showCommitsModal} />
                 </Panel>
                 <Panel loading={anyLoading()} class="h-[300px]">
                   <HourlyActivityChart commits={mergedCommits()} />
@@ -721,7 +743,7 @@ export default function MultiDashboard(props: Props) {
                   <LanguageBar files={mergedFiles()} />
                 </Panel>
                 <Panel loading={anyLoading()} class="h-[300px]">
-                  <ProjectCommitsDonut projects={included()} openCommits={commits => setModalCommits(commits)} />
+                  <ProjectCommitsDonut projects={included()} openCommits={showCommitsModal} />
                 </Panel>
               </div>
             </div>
@@ -773,6 +795,18 @@ export default function MultiDashboard(props: Props) {
           <Show when={profileUser()!.projects.length > 1}>
             <div class="mb-2 flex flex-wrap items-center gap-2 px-2">
               <span class="text-[11px] font-bold uppercase tracking-widest text-gray-500">{md().project}:</span>
+              <button
+                class={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  profileProject() === ALL_PROJECTS
+                    ? "border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-200"
+                    : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                }`}
+                onClick={() => setProfileProject(ALL_PROJECTS)}
+              >
+                <i class="fa-solid fa-layer-group text-[10px]"></i>
+                {md().all_projects} ({profileUser()!.projects.length})
+              </button>
+              <span class="h-4 w-px bg-gray-300 dark:bg-gray-600"></span>
               <For each={projects().filter(p => profileUser()!.projects.includes(p.path))}>
                 {(project) => (
                   <button
@@ -793,6 +827,7 @@ export default function MultiDashboard(props: Props) {
           <Show when={profileProject()} keyed>
             {(_projectPath) => (
               <UserProfileDialog
+                sources={profileSources()}
                 repo={profileRepo()}
                 branch={profileRepo().activeBranch || ""}
                 email={profileUser()!.email}
