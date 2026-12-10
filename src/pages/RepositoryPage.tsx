@@ -20,9 +20,11 @@ import { azureService } from "../services/azure";
 import { getProviderFromUrl } from "../utils/gitProvider";
 import { closeTerminalsForRepo, terminalsForRepo } from "../components/Terminal/terminalStore";
 import { PublishBranchModal } from "../components/branch/PublishBranchModal";
+import HomeLateralBar, { HomePage } from "../components/ui/HomeLateralBar";
 const TerminalPage = lazy(() => import("../components/Terminal/TerminalPage"));
 const FilesList = lazy(() => import("./FilesList"));
 const Dashboard = lazy(() => import("./Dashboard"));
+const MultiDashboard = lazy(() => import("./MultiDashboard"));
 const ProviderAuthPage = lazy(() => import("./ProviderAuthPage"));
 const PullRequestsPage = lazy(() => import("../components/PullRequest/PullRequestsPage"));
 const TestRunner = lazy(() => import("../components/Test/TestRunner").then(module => ({ default: module.TestRunner })));
@@ -35,6 +37,8 @@ export default function RepoTabsPage() {
   const [repos, setRepos] = createSignal<Repo[]>([]);
   const [active, setActive] = createSignal<string | null>(null);
   const [activePage, setActivePage] = createSignal<string>('commits');
+  // Página exibida na tela inicial (nenhum projeto ativo): boas-vindas ou dashboards multi-projeto.
+  const [homePage, setHomePage] = createSignal<HomePage>('welcome');
   const [viewBranches, setViewBranches] = createSignal<Record<string, string>>({});
   const [commitDrafts, setCommitDrafts] = createSignal<Record<string, CommitDraft>>({});
   const [isInitializing, setIsInitializing] = createSignal(true);
@@ -717,7 +721,10 @@ export default function RepoTabsPage() {
           />
 
           <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-200 dark:bg-gray-900">
-            <Show when={repos().length > 0 && active()}>
+            <Show
+              when={repos().length > 0 && active()}
+              fallback={<HomeLateralBar active={homePage()} onChangeActive={setHomePage} />}
+            >
               <LateralBar repos={repos()} 
                 active={activePage()} 
                 onChangeActive={setActivePage}
@@ -742,6 +749,14 @@ export default function RepoTabsPage() {
                 </Show>
               </Match>
               */}
+
+              {/* Tela inicial: dashboards com vários projetos ao mesmo tempo */}
+              <Match when={!active() && homePage() === 'multi-dashboard'}>
+                <MultiDashboard
+                  openRepos={repos()}
+                  onOpenProject={(repoPath) => void openRepoFromPath(repoPath)}
+                />
+              </Match>
 
               {/* Repositório ainda carregando: painel central em qualquer página */}
               <Match when={pendingActiveRepo()}>
