@@ -591,9 +591,14 @@ export async function getRemoteUrl(path: string): Promise<string> {
   }
 }
 
-export async function cloneRepository(url: string, targetPath: string): Promise<void> {
+export async function cloneRepository(
+  url: string,
+  targetPath: string,
+  token?: string,
+  provider?: string
+): Promise<void> {
   try{
-    return await invoke("clone_repo", { url, targetPath });
+    return await invoke("clone_repo", { url, targetPath, token, provider });
   } catch (e) {
     throw e;
   }

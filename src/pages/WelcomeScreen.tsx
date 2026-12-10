@@ -1,5 +1,6 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
-import { githubService } from "../services/github";
+import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { githubService, type GithubDeviceCode } from "../services/github";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { azureService } from "../services/azure"; 
 import logoImg from "../assets/fork.png";
 import CloneRepositoryModal from "../components/repo/CloneRepositoryModal";
@@ -61,23 +62,20 @@ export default function WelcomeScreen(props: Props) {
     async function handleClone(url: string, targetPath: string) {
         showLoading(t('loading').cloning);
         try {
-            let finalUrl = url;
+            let token: string | null = null;
+            let provider: string | undefined;
 
             if (url.includes("github.com")) {
-                const token = await githubService.getToken();
-                if (token) {
-                    finalUrl = url.replace("https://", `https://${token.trim()}@`);
-                }
-            } 
+                token = await githubService.getToken();
+                provider = "github";
+            }
             else if (url.includes("dev.azure.com") || url.includes("visualstudio.com")) {
-                const token = await azureService.getToken();
-                if (token) {
-                    finalUrl = url.replace("https://", `https://oauth2:${token.trim()}@`);
-                }
+                token = await azureService.getToken();
+                provider = "azure";
             }
 
             // Repositório vazio (sem commits) também abre normalmente.
-            await cloneRepository(finalUrl, targetPath);
+            await cloneRepository(url.trim(), targetPath, token?.trim() || undefined, provider);
 
             await processAndOpenRepo(targetPath);
             setIsCloneModalOpen(false);
@@ -182,20 +180,50 @@ function ProviderCard(props: { provider: any, onSelectRepo: (url: string) => voi
 
     const isLoggedHere = () => isLocalConnected();
 
+    // Login do GitHub via Device Flow: o código precisa aparecer aqui também,
+    // senão o usuário não sabe o que digitar em github.com/login/device.
+    const [deviceCode, setDeviceCode] = createSignal<GithubDeviceCode | null>(null);
+    const [codeCopied, setCodeCopied] = createSignal(false);
+    let loginAbort: AbortController | undefined;
+    onCleanup(() => loginAbort?.abort());
+
+    const copyDeviceCode = async () => {
+        const code = deviceCode()?.userCode;
+        if (!code) return;
+        try {
+            await navigator.clipboard.writeText(code);
+            setCodeCopied(true);
+            setTimeout(() => setCodeCopied(false), 2000);
+        } catch {
+            // Sem acesso à área de transferência: o código continua visível.
+        }
+    };
+
+    const openVerificationPage = () => {
+        const url = deviceCode()?.verificationUri;
+        if (url) void openExternal(url).catch(() => undefined);
+    };
+
     const handleLoginClick = async () => {
         if (props.provider.id === 'github') {
             setIsLogging(true);
+            setDeviceCode(null);
+            setCodeCopied(false);
+            loginAbort?.abort();
+            loginAbort = new AbortController();
             try {
-                await githubService.login();
+                await githubService.login({ onCode: setDeviceCode, signal: loginAbort.signal });
                 // Sinaliza sucesso local instantaneamente para travar a UI logada
                 setIsLocalConnected(true);
                 refetchUser();
             } catch (err) {
-                notify.error("Falha na autenticação", String(err));
+                if (err instanceof DOMException && err.name === "AbortError") return;
+                notify.error("Falha na autenticação", err instanceof Error ? err.message : String(err));
             } finally {
                 setIsLogging(false);
+                setDeviceCode(null);
             }
-        } 
+        }
         else if (props.provider.id === 'azure') {
             setShowPatInput(!showPatInput());
         }
@@ -303,6 +331,46 @@ function ProviderCard(props: { provider: any, onSelectRepo: (url: string) => voi
                                     <span>{t('loading').connecting}</span>
                                 </Show>
                             </button>
+                        </Show>
+
+                        <Show when={props.provider.id === 'github' && isLogging() && deviceCode()}>
+                            {(code) => (
+                                <div class="flex flex-col items-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-700/60 text-center">
+                                    <p class="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                                        {t('provider').github_device_instructions}
+                                    </p>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono text-xl font-bold tracking-[0.25em] text-gray-900 dark:text-white select-all">
+                                            {code().userCode}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={copyDeviceCode}
+                                            title={t('provider').copy_code}
+                                            class="w-7 h-7 rounded-lg text-gray-400 hover:text-blue-500 hover:bg-blue-500/10 transition-colors"
+                                        >
+                                            <i class={codeCopied() ? "fa-solid fa-check text-green-500" : "fa-regular fa-copy"}></i>
+                                        </button>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={openVerificationPage}
+                                            class="px-3 py-1 rounded-lg border border-blue-500 text-blue-500 hover:bg-blue-500/10 text-xs font-semibold transition-all"
+                                        >
+                                            <i class="fa-brands fa-github mr-1"></i> {t('provider').open_github}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => loginAbort?.abort()}
+                                            class="px-3 py-1 rounded-lg text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 text-xs transition-all"
+                                        >
+                                            {t('provider').cancel_login}
+                                        </button>
+                                    </div>
+                                    <span class="text-[10px] text-gray-400 font-mono">{code().verificationUri}</span>
+                                </div>
+                            )}
                         </Show>
 
                         <Show when={props.provider.id === 'azure' && showPatInput()}>

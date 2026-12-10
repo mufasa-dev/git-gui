@@ -488,7 +488,12 @@ pub async fn get_remote_url(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn clone_repo(url: String, target_path: String) -> Result<String, String> {
+pub async fn clone_repo(
+    url: String,
+    target_path: String,
+    token: Option<String>,
+    provider: Option<String>,
+) -> Result<String, String> {
     let path = std::path::Path::new(&target_path);
 
     if path.exists()
@@ -512,14 +517,35 @@ pub async fn clone_repo(url: String, target_path: String) -> Result<String, Stri
         .and_then(|n| n.to_str())
         .ok_or("Nome do repo inválido")?;
 
-    let output = std::process::Command::new("git")
-        .current_dir(parent_dir)
+    // Autenticação por header (igual ao push/pull): o token não fica salvo no
+    // .git/config, continua valendo quando o GitHub redireciona um repositório
+    // renomeado, e o git nunca tenta abrir um prompt de usuário/senha (num app
+    // gráfico no Linux isso falha com "could not read Username").
+    let output = configure_git_auth(git_command(parent_dir), token.clone(), provider)
         .args(["clone", &url, repo_name])
         .output()
         .map_err(|e| e.to_string())?;
 
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+        let err_msg = String::from_utf8_lossy(&output.stderr).to_string();
+        let has_token = token.map(|t| !t.trim().is_empty()).unwrap_or(false);
+
+        if err_msg.contains("could not read Username")
+            || err_msg.contains("could not read Password")
+            || err_msg.contains("Authentication failed")
+            || err_msg.contains("terminal prompts disabled")
+            || err_msg.contains("Repository not found")
+        {
+            return Err(if has_token {
+                "Sem acesso a este repositório. Verifique se a sua conta conectada tem permissão (em organizações, o app pode precisar ser autorizado) ou reconecte a conta."
+                    .to_string()
+            } else {
+                "Este repositório é privado ou exige autenticação. Conecte sua conta do GitHub/Azure na tela inicial e tente novamente."
+                    .to_string()
+            });
+        }
+
+        return Err(err_msg);
     }
 
     std::thread::sleep(std::time::Duration::from_millis(200));
