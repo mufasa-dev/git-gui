@@ -24,6 +24,8 @@ import ActivityChart from "../components/Dashboard/ActivityChart";
 import HourlyActivityChart from "../components/Dashboard/HourlyActivityChart";
 import CommitTypeDistribution from "../components/Dashboard/CommitDistributionBar";
 import LanguageBar from "../components/Dashboard/LanguageBar";
+import ProjectCommitsDonut from "../components/Dashboard/ProjectCommitsDonut";
+import { UserProfileDialog } from "../components/Config/UserProfile";
 import MultiDashboardEditor from "../components/Dashboard/MultiDashboardEditor";
 import Dialog from "../components/ui/Dialog";
 import ConfirmModal from "../components/ui/ConfirmModal";
@@ -110,6 +112,9 @@ export default function MultiDashboard(props: Props) {
   const [toDelete, setToDelete] = createSignal<MultiDashboardConfig | null>(null);
 
   const [modalCommits, setModalCommits] = createSignal<any[] | null>(null);
+  /** Colaborador com o perfil aberto e o projeto usado para buscar os commits dele. */
+  const [profileUser, setProfileUser] = createSignal<{ name: string; email: string; projects: string[] } | null>(null);
+  const [profileProject, setProfileProject] = createSignal<string | null>(null);
   const [selectedCommit, setSelectedCommit] = createSignal<{ details: any; projectPath: string; projectName: string; branch?: string } | null>(null);
 
   onMount(async () => {
@@ -365,48 +370,73 @@ export default function MultiDashboard(props: Props) {
     return { path: current.projectPath, name: current.projectName, branches: [], activeBranch: current.branch };
   };
 
+  /** Abre o perfil no projeto em que a pessoa mais commitou. */
+  const openProfile = (contributor: { name: string; email: string; projects: Set<string> }) => {
+    const ranked = projects()
+      .filter(project => contributor.projects.has(project.path))
+      .map(project => ({
+        path: project.path,
+        count: project.commits.filter(c => c.email?.toLowerCase() === contributor.email.toLowerCase()).length,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .map(item => item.path);
+    if (!ranked.length) return;
+    setProfileUser({ name: contributor.name, email: contributor.email, projects: ranked });
+    setProfileProject(ranked[0]);
+  };
+
+  const closeProfile = () => {
+    setProfileUser(null);
+    setProfileProject(null);
+  };
+
+  const profileRepo = (): Repo => {
+    const project = projects().find(p => p.path === profileProject());
+    return { path: profileProject() ?? "", name: project?.name ?? "", branches: [], activeBranch: project?.branch };
+  };
+
   const isOpenInTab = (projectPath: string) =>
     props.openRepos.some(repo => normalizeProjectPath(repo.path) === normalizeProjectPath(projectPath));
 
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-200 dark:bg-gray-900">
-      {/* Lista de dashboards */}
-      <aside class="flex w-64 shrink-0 flex-col border-r border-gray-300 bg-gray-100 dark:border-gray-800 dark:bg-gray-800/40">
-        <div class="flex items-center justify-between px-4 pb-2 pt-4">
-          <h2 class="text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">{md().dashboards}</h2>
+    <div class="mr-1 flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden bg-gray-200 pt-2 dark:bg-gray-900">
+      {/* Lista de dashboards (mesmo padrão da lista lateral de alterações locais) */}
+      <div class="container-branch-list mb-2 w-64 shrink-0 overflow-hidden px-0 py-3">
+        <div class="mb-1 flex items-center border-y border-gray-300 bg-gray-100 px-4 py-1 dark:border-gray-700 dark:bg-gray-800">
+          <b>{md().dashboards}</b>
           <button
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-xs text-white transition-colors hover:bg-blue-500"
+            class="ml-auto rounded-lg bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600"
             title={md().new_dashboard}
             onClick={openCreate}
           >
             <i class="fa-solid fa-plus"></i>
           </button>
         </div>
-        <div class="flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+        <div class="flex-1 space-y-1 overflow-y-auto px-2">
           <For each={dashboards()} fallback={
             <Show when={loaded()}>
-              <p class="px-2 py-4 text-xs italic text-gray-500">{md().empty_list}</p>
+              <p class="px-2 py-4 text-center text-xs text-gray-400">{md().empty_list}</p>
             </Show>
           }>
             {(dashboard) => (
               <div
-                class={`group flex cursor-pointer items-center gap-2 rounded-xl border-l-4 px-3 py-2.5 transition-colors ${
+                class={`group flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 transition-colors ${
                   activeId() === dashboard.id
-                    ? "border-blue-500 bg-white shadow-sm dark:border-blue-400 dark:bg-gray-700"
-                    : "border-transparent hover:bg-gray-200 dark:hover:bg-gray-700/50"
+                    ? "bg-blue-500/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200"
+                    : "text-gray-700 hover:bg-gray-200 dark:text-gray-200 dark:hover:bg-gray-700/60"
                 }`}
                 onClick={() => selectDashboard(dashboard.id)}
               >
-                <i class="fa-solid fa-chart-column text-sm text-blue-400"></i>
+                <i class={`fa-solid fa-chart-column text-sm ${activeId() === dashboard.id ? "text-blue-500" : "text-gray-400"}`}></i>
                 <div class="min-w-0 flex-1">
-                  <div class="truncate text-sm font-semibold dark:text-white">{dashboard.name}</div>
+                  <div class="truncate text-sm font-semibold">{dashboard.name}</div>
                   <div class="text-[11px] text-gray-500 dark:text-gray-400">{dashboard.projects.length} {md().projects}</div>
                 </div>
-                <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                  <button class="p-1 text-gray-400 hover:text-blue-400" title={t("common").edit} onClick={e => { e.stopPropagation(); openEdit(dashboard); }}>
+                <div class="flex items-center opacity-0 transition-opacity group-hover:opacity-100">
+                  <button class="p-1 text-gray-400 hover:text-blue-500" title={t("common").edit} onClick={e => { e.stopPropagation(); openEdit(dashboard); }}>
                     <i class="fa-solid fa-pen text-[11px]"></i>
                   </button>
-                  <button class="p-1 text-gray-400 hover:text-blue-400" title={md().duplicate} onClick={e => { e.stopPropagation(); duplicate(dashboard); }}>
+                  <button class="p-1 text-gray-400 hover:text-blue-500" title={md().duplicate} onClick={e => { e.stopPropagation(); duplicate(dashboard); }}>
                     <i class="fa-regular fa-copy text-[11px]"></i>
                   </button>
                   <button class="p-1 text-gray-400 hover:text-red-500" title={t("common").delete} onClick={e => { e.stopPropagation(); setToDelete(dashboard); }}>
@@ -417,10 +447,10 @@ export default function MultiDashboard(props: Props) {
             )}
           </For>
         </div>
-      </aside>
+      </div>
 
       {/* Conteúdo */}
-      <main class="min-w-0 flex-1 overflow-y-auto p-4 dark:text-white">
+      <main class="min-w-0 flex-1 overflow-y-auto pb-2 pr-1 dark:text-white">
         <Show when={activeDashboard()} fallback={
           <Show when={loaded()}>
             <div class="flex h-full items-center justify-center">
@@ -620,7 +650,10 @@ export default function MultiDashboard(props: Props) {
                       <tbody>
                         <For each={contributors().slice(0, 100)}>
                           {(contributor, i) => (
-                            <tr class="border-b border-gray-100 last:border-0 dark:border-gray-800">
+                            <tr
+                              class="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-blue-500/10 dark:border-gray-800"
+                              onClick={() => openProfile(contributor)}
+                            >
                               <td class="w-6 py-2 pl-2 font-mono text-[10px] text-gray-500">{i() + 1}</td>
                               <td class="py-2">
                                 <div class="flex items-center gap-2">
@@ -654,8 +687,11 @@ export default function MultiDashboard(props: Props) {
                 <Panel loading={anyLoading()} class="h-[300px]">
                   <CommitTypeDistribution commits={mergedCommits()} />
                 </Panel>
-                <Panel loading={anyLoading()} class="h-[300px] xl:col-span-2">
+                <Panel loading={anyLoading()} class="h-[300px]">
                   <LanguageBar files={mergedFiles()} />
+                </Panel>
+                <Panel loading={anyLoading()} class="h-[300px]">
+                  <ProjectCommitsDonut projects={included()} openCommits={commits => setModalCommits(commits)} />
                 </Panel>
               </div>
             </div>
@@ -691,6 +727,51 @@ export default function MultiDashboard(props: Props) {
           bodyClass="p-0"
         >
           <CommitsModalList commits={modalCommits()!} onSelectCommit={commit => void openCommitDetails(commit)} />
+        </Dialog>
+      </Show>
+
+      <Show when={profileUser()}>
+        <Dialog
+          open={!!profileUser()}
+          onClose={closeProfile}
+          title={t("auth").user_profile}
+          icon="fa-solid fa-user"
+          iconColor="text-indigo-600 dark:text-indigo-300"
+          width="90vw"
+        >
+          {/* Perfil é por repositório: escolhe de qual projeto mostrar os commits */}
+          <Show when={profileUser()!.projects.length > 1}>
+            <div class="mb-2 flex flex-wrap items-center gap-2 px-2">
+              <span class="text-[11px] font-bold uppercase tracking-widest text-gray-500">{md().project}:</span>
+              <For each={projects().filter(p => profileUser()!.projects.includes(p.path))}>
+                {(project) => (
+                  <button
+                    class={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      profileProject() === project.path
+                        ? "border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-200"
+                        : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                    }`}
+                    onClick={() => setProfileProject(project.path)}
+                  >
+                    <span class="h-2.5 w-2.5 rounded-full" style={{ background: project.color }}></span>
+                    {project.name}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show when={profileProject()} keyed>
+            {(_projectPath) => (
+              <UserProfileDialog
+                repo={profileRepo()}
+                branch={profileRepo().activeBranch || ""}
+                email={profileUser()!.email}
+                fallbackName={formatContributorName(profileUser()!.name) || "Usuário Desconhecido"}
+                open={!!profileUser()}
+                onClose={closeProfile}
+              />
+            )}
+          </Show>
         </Dialog>
       </Show>
 
