@@ -39,6 +39,8 @@ type RepoContextType = {
   user: Resource<ConnectedProviders | null>; 
   mutateUser: (data: any | ((prev: ConnectedProviders | null) => ConnectedProviders | null)) => void;
   refetchUser: () => void;
+  /** Abre (ou ativa, se já estiver aberto) um repositório local numa aba. */
+  openRepo: (repoPath: string) => Promise<void>;
 };
 
 const RepoContext = createContext<RepoContextType>();
@@ -49,4 +51,4 @@ export function useRepoContext() {
   return ctx;
 }
 
-export default RepoContext;
+export default RepoContext;

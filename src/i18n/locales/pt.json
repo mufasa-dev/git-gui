@@ -1221,7 +1221,20 @@
     "readme_empty_hint": "Crie um repositório público com o mesmo nome do seu usuário e adicione um README.md. Ele aparece aqui e na sua página do GitHub.",
     "create_readme": "Criar repositório do perfil",
     "load_error": "Não foi possível carregar o perfil do GitHub.",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "more_options": "Mais opções",
+    "open_in_browser": "Abrir no navegador",
+    "clone": "Clonar",
+    "copy_link": "Copiar link",
+    "copy_clone_url": "Copiar URL de clone (.git)",
+    "copy_clone_command": "Copiar comando git clone",
+    "copy_full_name": "Copiar nome (dono/repo)",
+    "view_issues": "Ver issues",
+    "view_pull_requests": "Ver pull requests",
+    "view_actions": "Ver Actions",
+    "view_releases": "Ver releases",
+    "copied": "Copiado",
+    "copy_failed": "Não foi possível copiar"
   },
   "vulnerabilities": {
     "check": "Vulnerabilidades",

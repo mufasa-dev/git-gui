@@ -5,7 +5,8 @@ import { azureService } from "../services/azure";
 import logoImg from "../assets/fork.png";
 import CloneRepositoryModal from "../components/repo/CloneRepositoryModal";
 import { notify } from "../utils/notifications";
-import { cloneRepository, getBranchStatus, getCurrentBranch, getLocalChanges, getRemoteBranches, validateRepo } from "../services/gitService";
+import { cloneWithProviderAuth } from "../services/cloneService";
+import { getBranchStatus, getCurrentBranch, getLocalChanges, getRemoteBranches, validateRepo } from "../services/gitService";
 import { useLoading } from "../components/ui/LoadingContext";
 import { saveRepos } from "../services/storeService";
 import { Repo } from "../models/Repo.model";
@@ -62,20 +63,8 @@ export default function WelcomeScreen(props: Props) {
     async function handleClone(url: string, targetPath: string) {
         showLoading(t('loading').cloning);
         try {
-            let token: string | null = null;
-            let provider: string | undefined;
-
-            if (url.includes("github.com")) {
-                token = await githubService.getToken();
-                provider = "github";
-            }
-            else if (url.includes("dev.azure.com") || url.includes("visualstudio.com")) {
-                token = await azureService.getToken();
-                provider = "azure";
-            }
-
             // Repositório vazio (sem commits) também abre normalmente.
-            await cloneRepository(url.trim(), targetPath, token?.trim() || undefined, provider);
+            await cloneWithProviderAuth(url, targetPath);
 
             await processAndOpenRepo(targetPath);
             setIsCloneModalOpen(false);
