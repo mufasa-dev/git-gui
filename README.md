@@ -60,6 +60,42 @@ npm run tauri build
 
 ---
 
+## 🔄 Releases & auto-update
+
+Installed apps check the latest GitHub release and offer the update in-app (download, install and restart). Releases are built and signed by `.github/workflows/release.yml`.
+
+### One-time setup
+
+1. Generate the signing key **on your machine** (keep the private key secret and backed up: without it you can't ship updates to existing installs):
+
+   ```bash
+   npm run tauri signer generate -- -w ~/.tauri/devbrook.key
+   ```
+
+2. Paste the **public** key (`~/.tauri/devbrook.key.pub`) into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` and commit it.
+3. In the GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
+   * `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/devbrook.key`
+   * `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password you chose (if any)
+   * `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GO_API_URL`, `POLAR_CHECKOUT_ID`, `DEVBROOK_GITHUB_CLIENT_ID` (the same values from your `.env`)
+
+### Shipping a new version
+
+```bash
+# 1. Bump "version" in package.json (tauri.conf.json reads it from there), e.g. 0.2.0
+git commit -am "chore: release v0.2.0"
+# 2. Tag with the same number and push
+git tag v0.2.0
+git push && git push origin v0.2.0
+```
+
+The workflow builds Windows and Linux, uploads the installers plus `latest.json` to a **draft** release. Review it and click **Publish release**: from then on, installed apps show the update prompt.
+
+> On Linux, in-app updates work for the **AppImage** build. Users of the `.deb`/`.rpm` get the prompt with a link to download the new package.
+
+To build a signed release locally: set `TAURI_SIGNING_PRIVATE_KEY` (and the password) and run `npm run tauri build -- --config src-tauri/tauri.release.conf.json`.
+
+---
+
 ## 🚀 How to use
 
 1. Launch the application 🚀

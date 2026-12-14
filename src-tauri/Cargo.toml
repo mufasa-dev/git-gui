@@ -45,6 +45,9 @@ portable-pty = "0.9"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2.0.0", features = ["deep-link"] }
+# Atualização automática a partir das releases do GitHub (ver .github/workflows/release.yml).
+tauri-plugin-updater = "2.14"
+tauri-plugin-process = "2.4"
 
 [profile.dev]
 debug = 1

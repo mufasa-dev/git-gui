@@ -1437,5 +1437,19 @@
     "view_branches": "View branches",
     "view_work_items": "View work items",
     "view_pipelines": "View pipelines"
+  },
+  "updater": {
+    "available_title": "New version available",
+    "version_line": "Version",
+    "current": "you have",
+    "show_notes": "See what's new",
+    "hide_notes": "Hide release notes",
+    "update_now": "Update now",
+    "later": "Later",
+    "downloading": "Downloading update",
+    "installing": "Installing, the app will restart...",
+    "install_failed": "The update couldn't be installed automatically.",
+    "download_manually": "Download on GitHub",
+    "retry": "Try again"
   }
 }

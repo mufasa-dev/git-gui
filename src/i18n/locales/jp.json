@@ -1437,5 +1437,19 @@
     "view_branches": "ブランチを見る",
     "view_work_items": "作業項目を見る",
     "view_pipelines": "パイプラインを見る"
+  },
+  "updater": {
+    "available_title": "新しいバージョンがあります",
+    "version_line": "バージョン",
+    "current": "現在",
+    "show_notes": "更新内容を見る",
+    "hide_notes": "更新内容を隠す",
+    "update_now": "今すぐ更新",
+    "later": "後で",
+    "downloading": "アップデートをダウンロード中",
+    "installing": "インストール中です。アプリが再起動します...",
+    "install_failed": "アップデートを自動でインストールできませんでした。",
+    "download_manually": "GitHub からダウンロード",
+    "retry": "再試行"
   }
 }

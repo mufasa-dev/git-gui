@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
+import { getVersion } from "@tauri-apps/api/app";
 import { githubService, type GithubDeviceCode } from "../services/github";
 import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { azureService } from "../services/azure"; 
@@ -29,6 +30,7 @@ export default function WelcomeScreen(props: Props) {
     const [isCloneModalOpen, setIsCloneModalOpen] = createSignal(false);
     const [presetUrl, setPresetUrl] = createSignal("");
     const { t } = useApp();
+    const [appVersion] = createResource(() => getVersion().catch(() => ""));
 
     const providersList = [
         { id: 'github', name: 'GitHub', icon: 'fa-brands fa-github' },
@@ -129,7 +131,7 @@ export default function WelcomeScreen(props: Props) {
                 onClone={handleClone}
             />
 
-            <footer class="mt-20 text-gray-400 text-[11px] font-mono opacity-50">v1.0.4-beta | Dev Brook Open Engine</footer>
+            <footer class="mt-20 text-gray-400 text-[11px] font-mono opacity-50">{appVersion() ? `v${appVersion()} | ` : ""}Dev Brook Open Engine</footer>
         </div>
     );
 }

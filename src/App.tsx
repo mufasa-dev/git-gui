@@ -6,6 +6,7 @@ import { LoadingProvider } from "./components/ui/LoadingContext";
 import LoginPage from "./pages/Login";
 import Titlebar from "./components/ui/Titlebar";
 import { useApp } from "./context/AppContext"; // Importe seu contexto
+import UpdateNotifier from "./components/ui/UpdateNotifier";
 
 export default function App() {
   // Pegamos o token e a função de atualização diretamente do contexto global
@@ -30,6 +31,7 @@ export default function App() {
       <Titlebar />
       
       <Toaster position="bottom-right" gutter={8} />
+      <UpdateNotifier />
       
       <LoadingProvider>
         {/* 

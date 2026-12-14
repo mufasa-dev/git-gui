@@ -148,6 +148,8 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(commands::integrated_terminal::TerminalState::default())
         .manage(PendingOpenPath(Mutex::new(repo_path_from_args(std::env::args()))))
         .setup(|app| {

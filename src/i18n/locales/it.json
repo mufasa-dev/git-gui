@@ -1437,5 +1437,19 @@
     "view_branches": "Vedi branch",
     "view_work_items": "Vedi work item",
     "view_pipelines": "Vedi pipeline"
+  },
+  "updater": {
+    "available_title": "Nuova versione disponibile",
+    "version_line": "Versione",
+    "current": "hai la",
+    "show_notes": "Vedi le novità",
+    "hide_notes": "Nascondi le novità",
+    "update_now": "Aggiorna ora",
+    "later": "Più tardi",
+    "downloading": "Download dell'aggiornamento",
+    "installing": "Installazione in corso, l'app verrà riavviata...",
+    "install_failed": "Impossibile installare l'aggiornamento automaticamente.",
+    "download_manually": "Scarica da GitHub",
+    "retry": "Riprova"
   }
 }

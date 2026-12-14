@@ -1,0 +1,101 @@
+# Gera os instaladores do Dev Brook e publica uma release no GitHub.
+#
+# Como lançar uma versão:
+#   1. Suba a versão em package.json (ex.: "0.2.0"). O tauri.conf.json lê de lá.
+#   2. Faça commit e crie a tag com o MESMO número:  git tag v0.2.0 && git push origin v0.2.0
+#   3. Quando o workflow terminar, revise o rascunho da release em
+#      https://github.com/mufasa-dev/git-gui/releases e clique em "Publish release".
+#      Só depois de publicada os apps instalados passam a oferecer a atualização.
+#
+# Secrets necessários (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY            conteúdo do arquivo gerado por `tauri signer generate`
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   senha dessa chave (pode ficar vazio se não tiver senha)
+#   SUPABASE_URL, SUPABASE_ANON_KEY, GO_API_URL, POLAR_CHECKOUT_ID
+#   DEVBROOK_GITHUB_CLIENT_ID            client ID do OAuth App (o GitHub não aceita secrets começando com GITHUB_)
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+          - platform: ubuntu-22.04
+            args: ""
+          # Para incluir macOS, descomente (Apple Silicon e Intel):
+          # - platform: macos-latest
+          #   args: "--target aarch64-apple-darwin"
+          # - platform: macos-latest
+          #   args: "--target x86_64-apple-darwin"
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir se a tag bate com a versão do package.json
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::A tag ${GITHUB_REF_NAME} não bate com a versão do package.json (v$VERSION)."
+            exit 1
+          fi
+
+      - name: Dependências do sistema (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev pkg-config
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Instalar dependências do front
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Assinatura das atualizações (obrigatória para o updater aceitar o pacote).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Configuração pública embutida no binário pelo build.rs.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GO_API_URL: ${{ secrets.GO_API_URL }}
+          POLAR_CHECKOUT_ID: ${{ secrets.POLAR_CHECKOUT_ID }}
+          GITHUB_CLIENT_ID: ${{ secrets.DEVBROOK_GITHUB_CLIENT_ID }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Dev Brook ${{ github.ref_name }}"
+          releaseBody: "Veja as novidades abaixo e baixe o instalador para o seu sistema."
+          # Fica como rascunho: os usuários só recebem a atualização quando você publicar.
+          releaseDraft: true
+          prerelease: false
+          # Gera e anexa o latest.json que o app consulta para saber se há versão nova.
+          includeUpdaterJson: true
+          # O app é instalado pelo NSIS (installMode currentUser); a atualização usa o mesmo instalador.
+          updaterJsonPreferNsis: true
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
