@@ -1221,20 +1221,7 @@
     "readme_empty_hint": "ユーザー名と同じ名前の公開リポジトリを作成し、README.md を追加してください。ここと GitHub のページに表示されます。",
     "create_readme": "プロフィール用リポジトリを作成",
     "load_error": "GitHub のプロフィールを読み込めませんでした。",
-    "retry": "再試行",
-    "more_options": "その他のオプション",
-    "open_in_browser": "ブラウザで開く",
-    "clone": "クローン",
-    "copy_link": "リンクをコピー",
-    "copy_clone_url": "クローン URL をコピー (.git)",
-    "copy_clone_command": "git clone コマンドをコピー",
-    "copy_full_name": "名前をコピー (owner/repo)",
-    "view_issues": "Issue を見る",
-    "view_pull_requests": "プルリクエストを見る",
-    "view_actions": "Actions を見る",
-    "view_releases": "リリースを見る",
-    "copied": "コピーしました",
-    "copy_failed": "コピーできませんでした"
+    "retry": "再試行"
   },
   "vulnerabilities": {
     "check": "脆弱性",
@@ -1432,5 +1419,23 @@
     "current_branch_hint": "プロジェクトの現在のブランチを表示中。クリックで別のブランチを選択（チェックアウトはしません）。",
     "custom_branch_hint": "このダッシュボード専用に選んだブランチ（プロジェクトでチェックアウトはしません）。",
     "all_projects": "すべて"
+  },
+  "repo_menu": {
+    "more_options": "その他のオプション",
+    "open_in_browser": "ブラウザで開く",
+    "clone": "クローン",
+    "copy_link": "リンクをコピー",
+    "copy_clone_url": "クローン URL をコピー (.git)",
+    "copy_clone_command": "git clone コマンドをコピー",
+    "copy_full_name": "名前をコピー (owner/repo)",
+    "view_issues": "Issue を見る",
+    "view_pull_requests": "プルリクエストを見る",
+    "view_actions": "Actions を見る",
+    "view_releases": "リリースを見る",
+    "copied": "コピーしました",
+    "copy_failed": "コピーできませんでした",
+    "view_branches": "ブランチを見る",
+    "view_work_items": "作業項目を見る",
+    "view_pipelines": "パイプラインを見る"
   }
 }

@@ -1,6 +1,6 @@
 import Button from "./Button";
 import Tooltip from "./Tooltip";
-import homeIcon from "../../assets/folder_silver.png";
+import homeIcon from "../../assets/fork.png";
 import dashboardIcon from "../../assets/dashboard_silver.png";
 import { useApp } from "../../context/AppContext";
 
@@ -17,7 +17,7 @@ export default function HomeLateralBar(props: {
     <div class="flex flex-col shrink-0 mt-2 mb-2" style={{ "width": "56px", "min-width": "56px" }}>
       <Tooltip text={t("multi_dashboard").home} class="mb-2">
         <Button class={`left-btn w-full ${props.active === "welcome" ? "selected" : ""}`} onClick={() => props.onChangeActive("welcome")}>
-          <img src={homeIcon} class="h-10" />
+          <img src={homeIcon} alt="Dev Brook" class="h-10 w-10 object-contain" />
         </Button>
       </Tooltip>
       <Tooltip text={t("multi_dashboard").dashboards} class="mb-2">

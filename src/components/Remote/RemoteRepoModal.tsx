@@ -4,6 +4,7 @@ import Dialog from "../ui/Dialog";
 import { GROUP_COLORS } from "../../utils/file";
 import { azureService } from "../../services/azure";
 import { useApp } from "../../context/AppContext";
+import RepoContextMenu, { azureRepoTarget, githubRepoTarget, menuPositionFromButton, type RemoteRepoTarget, type RepoMenuState } from "./RepoContextMenu";
 
 export default function RemoteRepoModal(props: { 
   isOpen: boolean, 
@@ -14,12 +15,24 @@ export default function RemoteRepoModal(props: {
   const [search, setSearch] = createSignal("");
   const [selectedProject, setSelectedProject] = createSignal<string | null>(null);
   const { t } = useApp();
+  const [repoMenu, setRepoMenu] = createSignal<RepoMenuState | null>(null);
+
+  const repoTarget = (item: any): RemoteRepoTarget =>
+    props.providerId === 'azure'
+      ? azureRepoTarget({ url: item.html_url, name: item.name, project: selectedProject() })
+      : githubRepoTarget({ url: item.html_url, full_name: item.full_name, name: item.name });
+
+  const openRepoMenu = (item: any, x: number, y: number) => {
+    if (item.isProject || !item.html_url) return;
+    setRepoMenu({ target: repoTarget(item), x, y });
+  };
 
   // Toda vez que fechar ou mudar de provedor, limpa o projeto selecionado
   createEffect(() => {
     if (!props.isOpen || props.providerId) {
       setSelectedProject(null);
       setSearch("");
+      setRepoMenu(null);
     }
   });
 
@@ -125,9 +138,15 @@ export default function RemoteRepoModal(props: {
         }>
           <For each={filteredItems()}>
             {(item) => (
+              <div class="relative group">
               <button 
                 onClick={() => handleItemClick(item)}
-                class="w-full text-left p-4 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-blue-900/10 transition-colors group"
+                onContextMenu={(e) => {
+                  if (item.isProject) return;
+                  e.preventDefault();
+                  openRepoMenu(item, e.clientX, e.clientY);
+                }}
+                class={`w-full text-left p-4 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-blue-900/10 transition-colors ${item.isProject ? "" : "pr-20"}`}
               >
                 <div class="flex items-start justify-between">
                   <div class="flex-1">
@@ -165,10 +184,34 @@ export default function RemoteRepoModal(props: {
                   </div>
                 </div>
               </button>
+
+              {/* Botão "⋯": mesmo menu do clique direito. */}
+              <Show when={!item.isProject}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const { x, y } = menuPositionFromButton(e);
+                    openRepoMenu(item, x, y);
+                  }}
+                  title={t('repo_menu').more_options}
+                  aria-label={t('repo_menu').more_options}
+                  class="absolute right-10 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-gray-700 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                >
+                  <i class="fa-solid fa-ellipsis"></i>
+                </button>
+              </Show>
+              </div>
             )}
           </For>
         </Show>
       </div>
+
+      <RepoContextMenu
+        state={repoMenu()}
+        onClose={() => setRepoMenu(null)}
+        onClone={(url) => props.onSelect(url)}
+      />
     </Dialog>
   );
-}
+}

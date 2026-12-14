@@ -1,13 +1,12 @@
 import { createResource, Show, For, createSignal, createMemo } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Portal } from "solid-js/web";
 import { githubService, type GithubPinnedRepo } from "../../services/github";
 import { useRepoContext } from "../../context/RepoContext";
 import MarkdownViewer from "../ui/MarkdownViewer";
 import UserConnectionsModal from "./UserConnectionsModal";
 import ContributionGraph from "./GithubContributionGraph";
 import { useApp } from "../../context/AppContext";
-import ContextMenu, { type ContextMenuItem } from "../ui/ContextMenu";
+import RepoContextMenu, { githubRepoTarget, menuPositionFromButton, type RepoMenuState } from "./RepoContextMenu";
 import CloneRepositoryModal from "../repo/CloneRepositoryModal";
 import { useLoading } from "../ui/LoadingContext";
 import { notify } from "../../utils/notifications";
@@ -84,8 +83,6 @@ function ContributionField(props: { calendar?: ContributionCalendar | null }) {
   );
 }
 
-type RepoMenuState = { repo: GithubPinnedRepo; x: number; y: number };
-
 function PinnedRepoCard(props: {
   repo: GithubPinnedRepo;
   onOpenMenu: (repo: GithubPinnedRepo, x: number, y: number) => void;
@@ -94,8 +91,8 @@ function PinnedRepoCard(props: {
 
   const openMenuFromButton = (e: MouseEvent) => {
     e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    props.onOpenMenu(props.repo, rect.right, rect.bottom + 4);
+    const { x, y } = menuPositionFromButton(e);
+    props.onOpenMenu(props.repo, x, y);
   };
 
   return (
@@ -138,8 +135,8 @@ function PinnedRepoCard(props: {
       <button
         type="button"
         onClick={openMenuFromButton}
-        title={t('github_profile').more_options}
-        aria-label={t('github_profile').more_options}
+        title={t('repo_menu').more_options}
+        aria-label={t('repo_menu').more_options}
         class="absolute top-2 right-2 w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-gray-700 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
       >
         <i class="fa-solid fa-ellipsis text-xs"></i>
@@ -158,15 +155,6 @@ export default function GithubProfileCard() {
   const [repoMenu, setRepoMenu] = createSignal<RepoMenuState | null>(null);
   const [cloneUrl, setCloneUrl] = createSignal<string | null>(null);
 
-  const copyText = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      notify.success(t('github_profile').copied, text);
-    } catch {
-      notify.error(t('github_profile').copy_failed, text);
-    }
-  };
-
   const handleClone = async (url: string, targetPath: string) => {
     showLoading(t('loading').cloning);
     try {
@@ -180,21 +168,6 @@ export default function GithubProfileCard() {
     }
   };
 
-  const repoMenuItems = (repo: GithubPinnedRepo): ContextMenuItem[] => {
-    const gitUrl = `${repo.url.replace(/\/+$/, "")}.git`;
-    return [
-      { label: t('github_profile').open_in_browser, icon: "fa-solid fa-arrow-up-right-from-square", action: () => openExternal(repo.url) },
-      { label: t('github_profile').clone, icon: "fa-solid fa-download", hr: true, action: () => setCloneUrl(gitUrl) },
-      { label: t('github_profile').copy_link, icon: "fa-solid fa-link", action: () => void copyText(repo.url) },
-      { label: t('github_profile').copy_clone_url, icon: "fa-solid fa-code-branch", action: () => void copyText(gitUrl) },
-      { label: t('github_profile').copy_clone_command, icon: "fa-solid fa-terminal", action: () => void copyText(`git clone ${gitUrl}`) },
-      { label: t('github_profile').copy_full_name, icon: "fa-regular fa-copy", hr: true, action: () => void copyText(repo.nameWithOwner) },
-      { label: t('github_profile').view_issues, icon: "fa-regular fa-circle-dot", action: () => openExternal(`${repo.url}/issues`) },
-      { label: t('github_profile').view_pull_requests, icon: "fa-solid fa-code-pull-request", action: () => openExternal(`${repo.url}/pulls`) },
-      { label: t('github_profile').view_actions, icon: "fa-regular fa-circle-play", action: () => openExternal(`${repo.url}/actions`) },
-      { label: t('github_profile').view_releases, icon: "fa-solid fa-tag", action: () => openExternal(`${repo.url}/releases`) },
-    ];
-  };
 
   const [profile, { refetch }] = createResource(
     () => user()?.login,
@@ -413,7 +386,7 @@ export default function GithubProfileCard() {
                       <div class="flex flex-col gap-2">
                         <For each={data().pinned}>
                           {(repo) => (
-                            <PinnedRepoCard repo={repo} onOpenMenu={(r, x, y) => setRepoMenu({ repo: r, x, y })} />
+                            <PinnedRepoCard repo={repo} onOpenMenu={(r, x, y) => setRepoMenu({ target: githubRepoTarget(r), x, y })} />
                           )}
                         </For>
                       </div>
@@ -449,26 +422,11 @@ export default function GithubProfileCard() {
         </Show>
       </Show>
 
-      <Show when={repoMenu()}>
-        {(menu) => (
-          <>
-            {/* Camada invisível: fecha o menu ao clicar fora dele. */}
-            <Portal>
-              <div
-                class="fixed inset-0 z-[89]"
-                onClick={() => setRepoMenu(null)}
-                onContextMenu={(e) => { e.preventDefault(); setRepoMenu(null); }}
-              />
-            </Portal>
-            <ContextMenu
-              name={menu().repo.nameWithOwner}
-              items={repoMenuItems(menu().repo)}
-              position={{ x: menu().x, y: menu().y }}
-              onClose={() => setRepoMenu(null)}
-            />
-          </>
-        )}
-      </Show>
+      <RepoContextMenu
+        state={repoMenu()}
+        onClose={() => setRepoMenu(null)}
+        onClone={(url) => setCloneUrl(url)}
+      />
 
       <CloneRepositoryModal
         isOpen={cloneUrl() !== null}

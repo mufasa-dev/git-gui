@@ -1221,20 +1221,7 @@
     "readme_empty_hint": "Create a public repository named after your username and add a README.md. It shows up here and on your GitHub page.",
     "create_readme": "Create profile repository",
     "load_error": "Couldn't load your GitHub profile.",
-    "retry": "Try again",
-    "more_options": "More options",
-    "open_in_browser": "Open in browser",
-    "clone": "Clone",
-    "copy_link": "Copy link",
-    "copy_clone_url": "Copy clone URL (.git)",
-    "copy_clone_command": "Copy git clone command",
-    "copy_full_name": "Copy name (owner/repo)",
-    "view_issues": "View issues",
-    "view_pull_requests": "View pull requests",
-    "view_actions": "View Actions",
-    "view_releases": "View releases",
-    "copied": "Copied",
-    "copy_failed": "Couldn't copy"
+    "retry": "Try again"
   },
   "vulnerabilities": {
     "check": "Vulnerabilities",
@@ -1432,5 +1419,23 @@
     "current_branch_hint": "Following the project's current branch. Click to choose another (no checkout).",
     "custom_branch_hint": "Branch chosen only for this dashboard (no checkout in the project).",
     "all_projects": "All"
+  },
+  "repo_menu": {
+    "more_options": "More options",
+    "open_in_browser": "Open in browser",
+    "clone": "Clone",
+    "copy_link": "Copy link",
+    "copy_clone_url": "Copy clone URL (.git)",
+    "copy_clone_command": "Copy git clone command",
+    "copy_full_name": "Copy name (owner/repo)",
+    "view_issues": "View issues",
+    "view_pull_requests": "View pull requests",
+    "view_actions": "View Actions",
+    "view_releases": "View releases",
+    "copied": "Copied",
+    "copy_failed": "Couldn't copy",
+    "view_branches": "View branches",
+    "view_work_items": "View work items",
+    "view_pipelines": "View pipelines"
   }
 }

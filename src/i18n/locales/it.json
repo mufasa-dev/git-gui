@@ -1221,20 +1221,7 @@
     "readme_empty_hint": "Crea un repository pubblico con lo stesso nome del tuo utente e aggiungi un README.md. Apparirà qui e sulla tua pagina GitHub.",
     "create_readme": "Crea repository del profilo",
     "load_error": "Impossibile caricare il profilo GitHub.",
-    "retry": "Riprova",
-    "more_options": "Altre opzioni",
-    "open_in_browser": "Apri nel browser",
-    "clone": "Clona",
-    "copy_link": "Copia link",
-    "copy_clone_url": "Copia URL di clone (.git)",
-    "copy_clone_command": "Copia comando git clone",
-    "copy_full_name": "Copia nome (proprietario/repo)",
-    "view_issues": "Vedi issue",
-    "view_pull_requests": "Vedi pull request",
-    "view_actions": "Vedi Actions",
-    "view_releases": "Vedi release",
-    "copied": "Copiato",
-    "copy_failed": "Impossibile copiare"
+    "retry": "Riprova"
   },
   "vulnerabilities": {
     "check": "Vulnerabilità",
@@ -1432,5 +1419,23 @@
     "current_branch_hint": "Segue il branch corrente del progetto. Clicca per sceglierne un altro (nessun checkout).",
     "custom_branch_hint": "Branch scelto solo per questa dashboard (nessun checkout nel progetto).",
     "all_projects": "Tutti"
+  },
+  "repo_menu": {
+    "more_options": "Altre opzioni",
+    "open_in_browser": "Apri nel browser",
+    "clone": "Clona",
+    "copy_link": "Copia link",
+    "copy_clone_url": "Copia URL di clone (.git)",
+    "copy_clone_command": "Copia comando git clone",
+    "copy_full_name": "Copia nome (proprietario/repo)",
+    "view_issues": "Vedi issue",
+    "view_pull_requests": "Vedi pull request",
+    "view_actions": "Vedi Actions",
+    "view_releases": "Vedi release",
+    "copied": "Copiato",
+    "copy_failed": "Impossibile copiare",
+    "view_branches": "Vedi branch",
+    "view_work_items": "Vedi work item",
+    "view_pipelines": "Vedi pipeline"
   }
 }
