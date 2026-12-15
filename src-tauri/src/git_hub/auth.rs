@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
-const SCOPES: &str = "repo user";
+const SCOPES: &str = "repo user workflow";
 
 #[derive(Deserialize)]
 struct DeviceCodeResponse {
