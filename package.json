@@ -17,7 +17,7 @@
     "@fortawesome/fontawesome-free": "^7.0.0",
     "@gitgraph/js": "^1.4.0",
     "@solid-primitives/i18n": "^2.2.1",
-    "@tauri-apps/plugin-dialog": "2.6.0",
+    "@tauri-apps/plugin-dialog": "~2.9.0",
     "@tauri-apps/plugin-http": "^2.5.7",
     "@tauri-apps/plugin-notification": "^2.3.3",
     "@tauri-apps/plugin-opener": "2.5.3",
