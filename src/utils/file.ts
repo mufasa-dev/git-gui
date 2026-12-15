@@ -392,12 +392,13 @@ export const IGNORED_EXTENSIONS = [
   // Imagens
   'png', 'icns', 'bmp', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'glb', 'art', 'tpl',
   // Binários e outros
-  'exe', 'dll', 'so', 'lock', 'bin', 'ttf', 'woff', 'woff2', 'mp4', "mp3", 'avi', 'mov', 'zip', 'log', 'map', 'brotli', 'br', 'mem',
+  'exe', 'dll', 'so', 'lock', 'bin', 'ttf', 'woff', 'woff2', 'mp4', "mp3", "ogg", 'avi', 'mov', 'zip', 'log', 'map', 'brotli', 'br', 'mem',
   'pdf', 'docx', 'xlsx', 'DS_Store',  'yml', 'yaml', 'env', 'env.local', 'env.development', 'env.production',
   'md', 'markdown', 'txt', 'rtf', 'csv', 'tsv', 'log', 'lock', 'bin', 'iso', 'dmg', 'app', 'apk', 'jar', 'war', 'ear', 'txt', 'log',
   'rar', 'tar', 'gz', '7z', 'wxl', 'xlsx', 'pptx', 'key', 'numbers', 'pages', 'xml', 'xaml', 'ds_store', 'nfo', 'def', 'filters',
   // Configurações e Metadados
-  'gitignore', 'gitattributes', 'gitkeep', 'editorconfig', 'eslintignore', 'prettierignore', 'http', 'dockerignore', 'dcproj', 'original', 'pubxml', 'cer', 'dep', 'babelrc', 'appcache',
+  'gitignore', 'gitattributes', 'gitkeep', 'editorconfig', 'eslintignore', 'prettierignore', 'http', 'dockerignore',
+  'dcproj', 'original', 'pubxml', 'cer', 'dep', 'babelrc', 'appcache', 'desktop',
   // Outros arquivos de configuração comuns
   'vscode', 'idea', 'sublime-project', 'sublime-workspace', 'sqlproj', 'rxsl', 'xap', 'cab', 'defaults', "example", "properties", 'rules',
   'suo', 'user', 'userosscache', 'slnvb', 'psd1', 'vsix', 'vsixmanifest', 'appxmanifest', 'appxbundle', 'appxupload', "pro",
