@@ -104,7 +104,7 @@ fn count_unpublished(repository: &Repository, local: git2::Oid) -> usize {
 /// Nome da branch atual quando o repositório ainda não tem nenhum commit.
 fn unborn_branch_name(repository: &Repository) -> Option<String> {
     let head = repository.find_reference("HEAD").ok()?;
-    let target = head.symbolic_target()?;
+    let target = head.symbolic_target().ok()??;
     target.strip_prefix("refs/heads/").map(str::to_string)
 }
 
@@ -115,7 +115,7 @@ fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, S
         .head()
         .ok()
         .filter(|head| head.is_branch())
-        .and_then(|head| head.shorthand().map(str::to_string));
+        .and_then(|head| head.shorthand().ok().map(str::to_string));
 
     for branch_result in repository.branches(Some(BranchType::Local)).map_err(|error| error.to_string())? {
         let (branch, _) = branch_result.map_err(|error| error.to_string())?;
@@ -155,7 +155,7 @@ fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, S
     // (`refs/heads/main`), então `head()` falha. Lê o nome direto da referência.
     let active_branch = head
         .as_ref()
-        .and_then(|value| value.shorthand())
+        .and_then(|value| value.shorthand().ok())
         .map(str::to_string)
         .or_else(|| unborn_branch_name(&repository));
     let git_revision = head.and_then(|value| value.target()).map(|value| value.to_string());

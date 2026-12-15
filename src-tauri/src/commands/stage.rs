@@ -464,7 +464,7 @@ pub fn get_repository_status_blocking(path: String) -> Result<serde_json::Value,
         .unwrap_or_default();
     let branch = head
         .as_ref()
-        .and_then(|reference| reference.shorthand())
+        .and_then(|reference| reference.shorthand().ok())
         .unwrap_or_default()
         .to_string();
 

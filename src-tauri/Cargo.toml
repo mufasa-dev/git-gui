@@ -21,33 +21,33 @@ tauri-build = { version = "2", features = [] }
 dotenvy = "0.15"
 
 [dependencies]
-tauri = { version = "2.0", features = [] }
-tauri-plugin-store = "2"
-tauri-plugin-dialog = "2.9"
-tauri-plugin-opener = "2.5.3"
+tauri = { version = "~2.13", features = [] }
+tauri-plugin-store = "~2.5"
+tauri-plugin-dialog = "~2.9"
+tauri-plugin-opener = "~2.7"
 dotenvy = "0.15"
-reqwest = { version = "0.11", features = ["json"] }
+reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 open = "5.3.2"
-tauri-plugin-os = "2"
+tauri-plugin-os = "~2.4"
 base64 = "0.22.1"
-tauri-plugin-notification = "2.3.3"
+tauri-plugin-notification = "~2.8"
 tokio = { version = "1", features = ["process", "macros", "io-util"] }
-git2 = "0.20.4"
+git2 = "0.21"
 walkdir = "2"
-tauri-plugin-http = "2.0.0"
+tauri-plugin-http = "~2.10"
 rayon = "1.8"
 tauri-plugin-deep-link = "2.0.0"
-tauri-plugin-shell = "2.0.0"
+tauri-plugin-shell = "~2.6"
 regex = "1.12.3"
 portable-pty = "0.9"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2.0.0", features = ["deep-link"] }
 # Atualização automática a partir das releases do GitHub (ver .github/workflows/release.yml).
-tauri-plugin-updater = "2.14"
-tauri-plugin-process = "2.4"
+tauri-plugin-updater = "~2.14"
+tauri-plugin-process = "~2.4"
 
 [profile.dev]
 debug = 1
