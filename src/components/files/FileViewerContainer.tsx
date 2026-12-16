@@ -7,6 +7,7 @@ import { formatRelativeDate } from "../../utils/date";
 import FileIcon, { CLAUDE_FOLDER, claudeIcon } from "../ui/FileIcon";
 import { formatSize } from "../../utils/file";
 import CodePreviewer from "../ui/CodePreviewer";
+import AudioPlayer from "../ui/AudioPlayer";
 import MarkdownViewer from "../ui/MarkdownViewer";
 import { openVsCode } from "../../services/openService";
 import { notify } from "../../utils/notifications";
@@ -52,6 +53,8 @@ interface FileViewerContainerProps {
   lastCommitLoading: boolean;
   fileMeta: { size: number; lines: number | null } | null;
   isImage: boolean;
+  /** Arquivo de áudio: `fileContent` traz o data URL para o player. */
+  isAudio?: boolean;
   isBinary: boolean;
   previewLimited: boolean;
   hasMoreContent: boolean;
@@ -103,7 +106,7 @@ function SkeletonBar(props: { class?: string }) {
 export function FileViewerContainer(props: FileViewerContainerProps) {
   const currentPath = () => props.selectedFilePath[0] ?? "";
   const fileName = () => currentPath() || "file.txt";
-  const isTextFile = () => !props.isImage && !props.isBinary && !props.previewLimited;
+  const isTextFile = () => !props.isImage && !props.isAudio && !props.isBinary && !props.previewLimited;
   const showFileView = () => !props.isDirectory && !props.showHistory;
   const canEdit = () => showFileView() && props.isCurrentBranch && isTextFile() && !props.fileLoading && !props.fileError;
   const canCompare = () =>
@@ -391,6 +394,19 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                   </Match>
                   <Match when={props.fileError}>
                     <div class="p-12 text-center text-sm text-red-500 mb-auto">{props.t('error').load_file}</div>
+                  </Match>
+                  <Match when={props.isAudio}>
+                    <div class="w-full px-6 py-8 mb-auto">
+                      <div class="mx-auto w-full max-w-3xl">
+                        <AudioPlayer
+                          src={props.fileContent ?? undefined}
+                          fileName={currentPath()}
+                          label={props.isWorktree ? props.t('file').working_tree : props.selectedBranch}
+                          labelIcon={props.isWorktree ? "fa-folder-open" : "fa-code-branch"}
+                          accent="blue"
+                        />
+                      </div>
+                    </div>
                   </Match>
                   <Match when={props.isBinary || props.previewLimited}>
                     <div class="p-20 flex flex-col items-center justify-center text-center gap-4 mb-auto">

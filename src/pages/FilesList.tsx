@@ -12,7 +12,7 @@ import {
 } from "../services/gitService";
 import { FileSidebar } from "../components/files/FileSidebar";
 import { FileViewerContainer, type DirectoryEntry, type ReadmeState } from "../components/files/FileViewerContainer";
-import { UNSUPPORTED_EXTENSIONS } from "../utils/file";
+import { UNSUPPORTED_EXTENSIONS, isAudioFile } from "../utils/file";
 
 const README_PATTERN = /^readme(\.(md|markdown|mdown|mkd|txt))?$/i;
 
@@ -49,6 +49,7 @@ export default function FileList(props: {
   const [fileLoading, setFileLoading] = createSignal(false);
   const [fileError, setFileError] = createSignal(false);
   const [isImage, setIsImage] = createSignal(false);
+  const [isAudio, setIsAudio] = createSignal(false);
   const [isBinary, setIsBinary] = createSignal(false);
   const [isPreviewLimited, setIsPreviewLimited] = createSignal(false);
   const [fileMeta, setFileMeta] = createSignal<{ size: number; lines: number | null } | null>(null);
@@ -124,6 +125,7 @@ export default function FileList(props: {
       setFileLoading(false);
       setFileError(false);
       setIsImage(false);
+      setIsAudio(false);
       setIsBinary(false);
       setIsPreviewLimited(false);
       setFileMeta(null);
@@ -316,6 +318,26 @@ export default function FileList(props: {
 
     const extension = path.substring(path.lastIndexOf(".")).toLowerCase();
     try {
+      // Áudio: carrega como data URL (disco ou branch) e mostra o player embutido.
+      if (isAudioFile(path)) {
+        batch(() => {
+          setIsAudio(true);
+          setFileContent(null);
+        });
+        const [data, src] = await Promise.all([
+          getBranchFileMetadata(repoPath, branch, path, worktree).catch(() => null),
+          worktree
+            ? loadLocalImage(`${repoPath.replace(/[\\/]+$/, "")}/${path.replace(/^[\\/]+/, "")}`)
+            : loadGitImage(repoPath, branch, path),
+        ]);
+        if (request !== fileRequest) return;
+        batch(() => {
+          if (data) setFileMeta({ size: data.size, lines: null });
+          setFileContent(src);
+        });
+        return;
+      }
+
       if (UNSUPPORTED_EXTENSIONS.includes(extension)) {
         const data = await getBranchFileMetadata(repoPath, branch, path, worktree);
         if (request !== fileRequest) return;
@@ -486,6 +508,7 @@ export default function FileList(props: {
         lastCommitLoading={lastCommitLoading()}
         fileMeta={fileMeta()}
         isImage={isImage()}
+        isAudio={isAudio()}
         isBinary={isBinary()}
         previewLimited={isPreviewLimited()}
         hasMoreContent={nextLine() !== null}
