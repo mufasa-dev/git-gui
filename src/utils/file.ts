@@ -153,6 +153,15 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   // Andoird
   kt: "Kotlin",
   kts: "Kotlin",
+  // Effekser
+  efk: "Effekser",
+  efkefc: "Effekser",
+  efkpkg: "Effekser",
+  efkproj: "Effekser",
+  efkmodel: "Effekser",
+  efkmat: "Effekser",
+  efkmatd: "Effekser",
+  efkcurve: "Effekser",
   // Dart
   dart: "Dart",
   // Swift
@@ -348,6 +357,7 @@ export const GROUP_COLORS: Record<string, string> = {
   "Asax": "#6a40fd",
   "VBScript": "#145cab",
   "Kotlin": "#746ff3",
+  "Effekser": "#ff6f61",
   "Python": "#3572A8",
   "Java": "#b07219",
   "Ruby": "#701516",

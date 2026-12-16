@@ -62,6 +62,7 @@ import wgslIcon from "../../assets/wgsl.png";
 import ascIcon from "../../assets/asc.png";
 import flashIcon from "../../assets/flash.png";
 import rpgMakerIcon from "../../assets/rpg_maker.png";
+import effekserIcon from "../../assets/effekseer.png";
 import androidIcon from "../../assets/android.png";
 import dockerIcon from "../../assets/docker.png";
 import jenkinsIcon from "../../assets/jenkins.png";
@@ -322,6 +323,14 @@ export default function FileIcon(props: FileIconProps) {
       rxdata: databaseIcon,
       rpgproject: rpgMakerIcon,
       rmpro: rpgMakerIcon,
+      efk: effekserIcon,
+      efkefc: effekserIcon,
+      efkpkg: effekserIcon,
+      efkproj: effekserIcon,
+      efkmodel: effekserIcon,
+      efkmat: effekserIcon,
+      efkmatd: effekserIcon,
+      efkcurve: effekserIcon,
       robot: robotIcon,
       resource: robotIcon,
       // NSIS (instaladores): script, header e include gerado pelo nsDialogs
