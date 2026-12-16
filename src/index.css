@@ -693,3 +693,43 @@ body,
   background-color: currentColor;
   animation: audio-eq 0.9s ease-in-out infinite;
 }
+
+/* Pesquisa no conteúdo (CodeSearchPanel / CodePreviewer) */
+@keyframes code-search-progress {
+  0% { left: -35%; }
+  100% { left: 100%; }
+}
+
+.code-search-progress {
+  animation: code-search-progress 1.1s ease-in-out infinite;
+}
+
+.code-search-mark {
+  color: inherit;
+  background-color: rgba(250, 204, 21, 0.45);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.35);
+}
+
+.dark .code-search-mark {
+  background-color: rgba(250, 204, 21, 0.26);
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35);
+}
+
+.code-line-active {
+  background-color: rgba(251, 191, 36, 0.12);
+  box-shadow: inset 3px 0 0 rgb(245, 158, 11);
+}
+
+.dark .code-line-active {
+  background-color: rgba(251, 191, 36, 0.08);
+}
+
+@keyframes code-line-flash {
+  0% { background-color: rgba(251, 191, 36, 0.45); }
+  100% { background-color: rgba(251, 191, 36, 0.12); }
+}
+
+.code-line-reveal {
+  animation: code-line-flash 1.4s ease-out;
+}

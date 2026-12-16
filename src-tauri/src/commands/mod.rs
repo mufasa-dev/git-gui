@@ -8,6 +8,7 @@ pub mod merge;
 pub mod pull_request;
 pub mod pr_conflict;
 pub mod repo;
+pub mod search;
 pub mod stage;
 pub mod stash;
 pub mod tag;

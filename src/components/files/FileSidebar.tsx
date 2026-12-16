@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, JSX, Show } from "solid-js";
 import { Repo } from "../../models/Repo.model";
 import { SearchableSelect, SearchableSelectOption } from "../ui/SearchableSelect";
 import { FolderTreeView } from "../ui/FolderTreeview";
@@ -17,8 +17,13 @@ interface FileSidebarProps {
   sidebarWidth: number;
   isResizing: boolean;
   setIsResizing: (resizing: boolean) => void;
+  mode: SidebarMode;
+  onModeChange: (mode: SidebarMode) => void;
+  searchPanel: JSX.Element;
   t: any;
 }
+
+export type SidebarMode = "files" | "search";
 
 export function FileSidebar(props: FileSidebarProps) {
   const allBranchOptions = createMemo(() => {
@@ -43,16 +48,48 @@ export function FileSidebar(props: FileSidebarProps) {
         class="flex flex-col border-r overflow-auto border-gray-300 pt-2 pb-2 pl-2 dark:border-gray-900 height-container"  
         style={{ width: `${props.sidebarWidth}px` }}
       >
-        <div class="container-branch-list p-0 overflow-auto h-full">
-          <div class="p-3 border-b border-gray-300 dark:border-gray-700">
+        <div class="container-branch-list p-0 overflow-hidden h-full !space-y-0">
+          <div class="shrink-0 px-3 pt-3 pb-2.5">
             <SearchableSelect 
               options={allBranchOptions()}
               initialValue={props.selectedBranch}
               placeholder={props.t('repository').search_branch + "..."}
               onSelect={props.onBranchChange}
-              class="mb-4 w-full"
+              class="mb-3 w-full"
             />
 
+            {/* Abas: Arquivos | Pesquisar */}
+            <div class="relative grid grid-cols-2 rounded-lg bg-gray-200 p-0.5 text-xs dark:bg-gray-900/60" role="tablist">
+              <span
+                class="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-white shadow-sm transition-transform duration-200 ease-out dark:bg-gray-700"
+                style={{ transform: props.mode === "search" ? "translateX(100%)" : "translateX(0)" }}
+              />
+              <For each={[
+                { mode: "files" as const, icon: "fa-folder-tree", label: props.t('search').tab_files, hint: "" },
+                { mode: "search" as const, icon: "fa-magnifying-glass", label: props.t('search').tab_search, hint: " (Ctrl+Shift+F)" },
+              ]}>
+                {(tab) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={props.mode === tab.mode}
+                    title={tab.label + tab.hint}
+                    class="relative z-10 flex items-center justify-center gap-1.5 rounded-md py-1.5 font-medium transition-colors"
+                    classList={{
+                      "text-gray-900 dark:text-white": props.mode === tab.mode,
+                      "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200": props.mode !== tab.mode,
+                    }}
+                    onClick={() => props.onModeChange(tab.mode)}
+                  >
+                    <i class={`fa-solid ${tab.icon} text-[11px]`} classList={{ "text-blue-500": props.mode === tab.mode }} />
+                    {tab.label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+
+          <div class="shrink-0 px-3 pb-3 border-b border-gray-300 dark:border-gray-700" classList={{ hidden: props.mode !== "files" }}>
             <div class="relative">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
               <input
@@ -72,8 +109,12 @@ export function FileSidebar(props: FileSidebarProps) {
               </Show>
             </div>
           </div>
-          
-          <div class="flex-1 overflow-auto">
+
+          <div class="min-h-0 flex-1" classList={{ hidden: props.mode !== "search", flex: props.mode === "search", "flex-col": true }}>
+            {props.searchPanel}
+          </div>
+
+          <div class="flex-1 overflow-auto" classList={{ hidden: props.mode !== "files" }}>
             <Show when={props.loading}>
               <div class="flex flex-col gap-2.5 p-3" aria-hidden="true">
                 <For each={[40, 56, 32, 48, 64, 36, 52, 44]}>

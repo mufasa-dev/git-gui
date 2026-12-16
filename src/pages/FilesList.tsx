@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, on, onCleanup, batch } from "solid-js";
+import { createSignal, createEffect, createMemo, on, onCleanup, onMount, batch } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Repo } from "../models/Repo.model";
 import { Commit } from "../models/Commit.model";
@@ -10,8 +10,9 @@ import {
   listDirectoryQuick, streamDirectoryCommits, getPathHistory, getCommitDetails, getBranchFileMetadata,
   loadGitImage, cancelDirectoryCommits, listWorktreeFiles, listWorktreeDirectory, loadLocalImage,
 } from "../services/gitService";
-import { FileSidebar } from "../components/files/FileSidebar";
-import { FileViewerContainer, type DirectoryEntry, type ReadmeState } from "../components/files/FileViewerContainer";
+import { FileSidebar, type SidebarMode } from "../components/files/FileSidebar";
+import { CodeSearchPanel } from "../components/files/CodeSearchPanel";
+import { FileViewerContainer, type DirectoryEntry, type ReadmeState, type RevealTarget } from "../components/files/FileViewerContainer";
 import { UNSUPPORTED_EXTENSIONS, isAudioFile } from "../utils/file";
 
 const README_PATTERN = /^readme(\.(md|markdown|mdown|mkd|txt))?$/i;
@@ -70,6 +71,12 @@ export default function FileList(props: {
   const [showModalCommitDetails, setModalCommitDetails] = createSignal(false);
   const [selectedCommit, setSelectedCommit] = createSignal<any>(null);
   const [searchTerm, setSearchTerm] = createSignal("");
+
+  // Pesquisa no conteúdo (aba "Pesquisar" da barra lateral)
+  const [sidebarMode, setSidebarMode] = createSignal<SidebarMode>("files");
+  const [searchFocusNonce, setSearchFocusNonce] = createSignal(0);
+  /** Linha aberta a partir de um resultado da pesquisa (rola e destaca no visualizador). */
+  const [reveal, setReveal] = createSignal<RevealTarget | null>(null);
 
   const { t, locale } = useApp();
 
@@ -370,6 +377,7 @@ export default function FileList(props: {
 
   const handleFileClick = (path: string, isFile: boolean) => {
     if (!confirmLeaveEditor()) return;
+    setReveal(null);
     if (path === "") setShowHistory(false);
     if (isFile) void openFile(path);
     else openDirectory(path);
@@ -403,6 +411,54 @@ export default function FileList(props: {
       setIsLoadingMore(false);
     }
   };
+
+  /** Abre o arquivo de um resultado da pesquisa e leva o visualizador até a linha. */
+  const openSearchMatch = async (path: string, line: number, pattern: RegExp | null) => {
+    if (!confirmLeaveEditor()) return;
+    batch(() => {
+      setShowHistory(false);
+      setIsEditing(false);
+      setEditorDirty(false);
+      setIsComparing(false);
+    });
+
+    if (selectedIsDir() || currentPath() !== path || fileError() || fileContent() === null) {
+      setReveal(null);
+      await openFile(path);
+    }
+
+    // Arquivo grande vem em páginas: carrega até a linha do resultado.
+    const loadedLines = () => (fileContent()?.match(/\n/g)?.length ?? 0) + 1;
+    for (let guard = 0; guard < 500 && currentPath() === path && nextLine() !== null && loadedLines() < line; guard++) {
+      if (isLoadingMore()) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        continue;
+      }
+      const before = loadedLines();
+      await loadMoreFileContent();
+      if (loadedLines() === before) break; // a página não carregou: para em vez de insistir
+    }
+
+    if (currentPath() !== path) return;
+    setReveal({ path, line, pattern, nonce: Date.now() });
+  };
+
+  const openSearch = () => {
+    setSidebarMode("search");
+    setSearchFocusNonce((value) => value + 1);
+  };
+
+  // Ctrl+Shift+F abre a pesquisa no conteúdo, como no VS Code.
+  onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        openSearch();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+  });
 
   const handleGoBack = (path: string) => {
     if (!path || path === ".") return;
@@ -480,6 +536,19 @@ export default function FileList(props: {
         sidebarWidth={sidebarWidth()}
         isResizing={isResizing()}
         setIsResizing={setIsResizing}
+        mode={sidebarMode()}
+        onModeChange={(mode) => (mode === "search" ? openSearch() : setSidebarMode(mode))}
+        searchPanel={
+          <CodeSearchPanel
+            repoPath={props.repo.path}
+            branch={selectedBranch()}
+            isWorktree={isWorktree()}
+            focusNonce={searchFocusNonce()}
+            selected={reveal() && !selectedIsDir() ? { path: reveal()!.path, line: reveal()!.line } : null}
+            onOpenMatch={(path, line, pattern) => void openSearchMatch(path, line, pattern)}
+            t={t}
+          />
+        }
         t={t}
       />
 
@@ -514,6 +583,7 @@ export default function FileList(props: {
         hasMoreContent={nextLine() !== null}
         isLoadingMore={isLoadingMore()}
         onLoadMore={loadMoreFileContent}
+        reveal={reveal()}
         showHistory={showHistory()}
         setShowHistory={setShowHistory}
         isEditing={isEditing()}

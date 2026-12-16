@@ -1,4 +1,4 @@
-import { Show, For, Switch, Match, createMemo, createSignal } from "solid-js";
+import { Show, For, Switch, Match, createMemo, createSignal, createEffect, on } from "solid-js";
 import { Commit, FileEntry } from "../../models/Commit.model";
 import { Breadcrumb } from "../ui/Breadcrumb";
 import { getGravatarUrl } from "../../services/gravatarService";
@@ -19,6 +19,14 @@ import vsCodeIcon from "../../assets/vscode.png";
 export type DirectoryEntry = Omit<FileEntry, "lastCommit"> & {
   lastCommit: Commit | null;
   commitLoaded: boolean;
+};
+
+/** Linha a mostrar e destacar (vinda de um resultado da pesquisa no conteúdo). */
+export type RevealTarget = {
+  path: string;
+  line: number;
+  pattern: RegExp | null;
+  nonce: number;
 };
 
 export type ReadmeState = {
@@ -60,6 +68,7 @@ interface FileViewerContainerProps {
   hasMoreContent: boolean;
   isLoadingMore: boolean;
   onLoadMore: () => void;
+  reveal?: RevealTarget | null;
   showHistory: boolean;
   setShowHistory: (show: boolean) => void;
   isEditing: boolean;
@@ -117,6 +126,12 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
   const showMarkdownToggle = () => isMarkdown() && isTextFile() && !props.fileLoading && !props.fileError;
   const showMarkdownPreview = () => showMarkdownToggle() && markdownMode() === "preview";
   const currentFolder = () => currentPath().split("/").slice(0, -1).join("/");
+  const activeReveal = () => (props.reveal && props.reveal.path === currentPath() ? props.reveal : null);
+
+  // Resultado da pesquisa num Markdown: mostra o código para poder ir até a linha.
+  createEffect(on(() => activeReveal()?.nonce, (nonce) => {
+    if (nonce && isMarkdown()) setMarkdownMode("code");
+  }));
 
   const getLocalFilePath = () =>
     `${props.repoPath.replace(/[\\/]+$/, "")}/${currentPath().replace(/^[\\/]+/, "")}`;
@@ -462,6 +477,9 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                       hasMore={props.hasMoreContent}
                       isLoadingMore={props.isLoadingMore}
                       onLoadMore={props.onLoadMore}
+                      highlightLine={activeReveal()?.line}
+                      highlightPattern={activeReveal()?.pattern ?? null}
+                      revealNonce={activeReveal()?.nonce}
                     />
                   </Match>
                 </Switch>

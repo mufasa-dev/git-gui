@@ -199,6 +199,8 @@ fn main() {
             commands::branch::delete_remote_branch,
             commands::branch::list_branch_files,
             commands::branch::list_worktree_files,
+            commands::search::search_in_files,
+            commands::search::cancel_search,
             commands::branch::list_branch_files_with_size,
             commands::branch::get_branch_file_content,
             commands::branch::get_branch_file_page,
