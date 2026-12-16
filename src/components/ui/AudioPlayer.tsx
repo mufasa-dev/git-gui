@@ -139,7 +139,7 @@ export default function AudioPlayer(props: Props) {
   const { t } = useApp();
   const accent = () => ACCENTS[props.accent ?? "blue"];
 
-  let audioRef: HTMLAudioElement | undefined;
+  const [audioEl, setAudioEl] = createSignal<HTMLAudioElement>();
   let waveRef: HTMLDivElement | undefined;
   let rafId = 0;
 
@@ -170,15 +170,18 @@ export default function AudioPlayer(props: Props) {
   let loadId = 0;
   createEffect(on(() => props.src, (src) => {
     const id = ++loadId;
-    stop();
+    releaseElement(audioEl());
+    setAudioEl(undefined);
+    setPlaying(false);
+    cancelAnimationFrame(rafId);
+    setDragging(false);
     setError(false);
     setPeaks([]);
     setDuration(0);
     setCurrentTime(0);
     setSampleRate(undefined);
     setChannelCount(undefined);
-    const previous = objectUrl();
-    if (previous) URL.revokeObjectURL(previous);
+    revokeLater(objectUrl());
     setObjectUrl(undefined);
     setSize(0);
 
@@ -219,12 +222,12 @@ export default function AudioPlayer(props: Props) {
   });
 
   createEffect(() => {
-    objectUrl(); // reaplica quando um novo <audio> é montado
-    if (!audioRef) return;
-    audioRef.volume = volume();
-    audioRef.muted = muted();
-    audioRef.loop = loop();
-    audioRef.playbackRate = speed();
+    const el = audioEl();
+    if (!el) return;
+    el.volume = volume();
+    el.muted = muted();
+    el.loop = loop();
+    el.playbackRate = speed();
   });
 
   createEffect(on(volume, (value) => {
@@ -242,11 +245,11 @@ export default function AudioPlayer(props: Props) {
   });
 
   onCleanup(() => {
-    stop();
     cancelAnimationFrame(rafId);
-    const url = objectUrl();
-    if (url) URL.revokeObjectURL(url);
-    if (activeAudio === audioRef) activeAudio = null;
+    const el = audioEl();
+    if (activeAudio === el) activeAudio = null;
+    releaseElement(el);
+    revokeLater(objectUrl());
   });
 
   const bars = createMemo(() => {
@@ -267,37 +270,73 @@ export default function AudioPlayer(props: Props) {
     });
   });
 
-  const tick = () => {
-    if (audioRef && !dragging()) setCurrentTime(audioRef.currentTime);
-    if (playing()) rafId = requestAnimationFrame(tick);
-  };
-
-  function stop() {
-    if (audioRef && !audioRef.paused) audioRef.pause();
-    setPlaying(false);
+  function releaseElement(el: HTMLAudioElement | undefined) {
+    if (!el) return;
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
   }
 
-  const toggle = async () => {
-    if (!audioRef || !ready()) return;
-    if (audioRef.paused) {
-      try {
-        await audioRef.play();
-      } catch {
-        setError(true);
+  function revokeLater(url: string | undefined) {
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const startTicking = () => {
+    cancelAnimationFrame(rafId);
+    const loop = () => {
+      const el = audioEl();
+      if (!el) return;
+      if (!dragging()) setCurrentTime(el.currentTime);
+      if (!el.paused && !el.ended) {
+        rafId = requestAnimationFrame(loop);
+      } else {
+        setPlaying(false);
       }
-    } else {
-      audioRef.pause();
+    };
+    rafId = requestAnimationFrame(loop);
+  };
+
+  const syncTime = (event: Event) => {
+    const el = event.currentTarget as HTMLAudioElement;
+    if (el === audioEl() && !dragging()) setCurrentTime(el.currentTime);
+  };
+
+  const syncDuration = (event: Event) => {
+    const el = event.currentTarget as HTMLAudioElement;
+    if (el === audioEl() && Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+  };
+
+  const toggle = async () => {
+    const el = audioEl();
+    if (!el || !ready()) return;
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    // Recomeça do início explicitamente depois de terminar.
+    if (el.ended || (duration() > 0 && el.currentTime >= duration() - 0.05)) {
+      el.currentTime = 0;
+      setCurrentTime(0);
+    }
+    try {
+      await el.play();
+    } catch (err) {
+      if (el !== audioEl()) return;
+      // AbortError (pausado ou trocado no meio do carregamento) não é problema de formato.
+      if ((err as DOMException)?.name === "NotSupportedError") setError(true);
+      setPlaying(!el.paused);
     }
   };
 
   const seekTo = (seconds: number) => {
-    if (!audioRef || !duration()) return;
+    const el = audioEl();
+    if (!el || !duration()) return;
     const clamped = Math.max(0, Math.min(duration(), seconds));
-    audioRef.currentTime = clamped;
+    el.currentTime = clamped;
     setCurrentTime(clamped);
   };
 
-  const skip = (delta: number) => seekTo((audioRef?.currentTime ?? 0) + delta);
+  const skip = (delta: number) => seekTo((audioEl()?.currentTime ?? 0) + delta);
 
   const ratioFromEvent = (event: PointerEvent) => {
     if (!waveRef) return 0;
@@ -380,34 +419,52 @@ export default function AudioPlayer(props: Props) {
       {/* Brilho decorativo no canto, na cor da versão */}
       <div class={`pointer-events-none absolute -right-20 -top-24 h-48 w-48 rounded-full blur-3xl transition-opacity duration-500 ${accent().glow} ${playing() ? "opacity-100" : "opacity-50"}`} />
 
-      <Show when={objectUrl()}>
-        <audio
-          ref={audioRef}
-          src={objectUrl()}
-          preload="metadata"
-          onLoadedMetadata={() => {
-            if (audioRef && Number.isFinite(audioRef.duration)) setDuration(audioRef.duration);
-          }}
-          onDurationChange={() => {
-            if (audioRef && Number.isFinite(audioRef.duration)) setDuration(audioRef.duration);
-          }}
-          onPlay={() => {
-            if (activeAudio && activeAudio !== audioRef) activeAudio.pause();
-            activeAudio = audioRef ?? null;
-            setPlaying(true);
-            cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(tick);
-          }}
-          onPause={() => {
-            setPlaying(false);
-            if (audioRef) setCurrentTime(audioRef.currentTime);
-          }}
-          onEnded={() => {
-            setPlaying(false);
-            setCurrentTime(audioRef?.duration ?? 0);
-          }}
-          onError={() => setError(true)}
-        />
+      <Show when={objectUrl()} keyed>
+        {(url) => (
+          <audio
+            ref={(el) => setAudioEl(el)}
+            src={url}
+            preload="auto"
+            onLoadedMetadata={syncDuration}
+            onDurationChange={syncDuration}
+            onTimeUpdate={syncTime}
+            onSeeked={syncTime}
+            onPlay={(event) => {
+              const el = event.currentTarget;
+              if (el !== audioEl()) return;
+              if (activeAudio && activeAudio !== el) activeAudio.pause();
+              activeAudio = el;
+              setPlaying(true);
+              startTicking();
+            }}
+            onPlaying={(event) => {
+              if (event.currentTarget !== audioEl()) return;
+              setPlaying(true);
+              startTicking();
+            }}
+            onPause={(event) => {
+              const el = event.currentTarget;
+              if (el !== audioEl()) return;
+              setPlaying(false);
+              if (!dragging()) setCurrentTime(el.currentTime);
+            }}
+            onEnded={(event) => {
+              const el = event.currentTarget;
+              if (el !== audioEl()) return;
+              setPlaying(false);
+              setCurrentTime(Number.isFinite(el.duration) ? el.duration : duration());
+            }}
+            onError={(event) => {
+              const el = event.currentTarget;
+              // Só conta como formato não suportado se for o elemento e a fonte atuais.
+              if (el !== audioEl() || el.getAttribute("src") !== objectUrl()) return;
+              const code = el.error?.code;
+              if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || code === MediaError.MEDIA_ERR_DECODE) {
+                setError(true);
+              }
+            }}
+          />
+        )}
       </Show>
 
       {/* Cabeçalho */}
@@ -464,6 +521,7 @@ export default function AudioPlayer(props: Props) {
           onPointerMove={onWavePointerMove}
           onPointerUp={onWavePointerUp}
           onPointerCancel={() => setDragging(false)}
+          onLostPointerCapture={() => setDragging(false)}
           onPointerLeave={() => setHoverRatio(null)}
         >
           <div class="absolute inset-0 flex items-center gap-[2px]">
@@ -475,7 +533,7 @@ export default function AudioPlayer(props: Props) {
             </For>
           </div>
 
-          <Show when={ready()}>
+          <Show when={objectUrl()}>
             {/* Parte já tocada, recortada sobre a mesma forma de onda */}
             <div class="pointer-events-none absolute inset-0" style={{ "clip-path": `inset(0 ${(1 - progress()) * 100}% 0 0)` }}>
               <div class="absolute inset-0 flex items-center gap-[2px]">
