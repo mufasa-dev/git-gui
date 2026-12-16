@@ -318,6 +318,8 @@ pub fn git_commit_blocking(
     }
 }
 
+/// Arquivos com pré-visualização própria no diff (imagens e áudio): as versões
+/// antiga e nova são extraídas para arquivos temporários.
 fn is_image_file(path: &str) -> bool {
     matches!(
         Path::new(path)
@@ -325,7 +327,10 @@ fn is_image_file(path: &str) -> bool {
             .and_then(|extension| extension.to_str())
             .map(|extension| extension.to_ascii_lowercase())
             .as_deref(),
-        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "ico")
+        Some(
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "ico"
+                | "mp3" | "wav" | "ogg" | "oga" | "opus" | "flac" | "m4a" | "aac" | "weba"
+        )
     )
 }
 

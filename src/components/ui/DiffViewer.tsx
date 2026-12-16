@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { Diff } from "../../models/Diff.model";
-import { loadGitImage, loadImage } from "../../services/imageService";
+import { loadGitMedia, loadMedia } from "../../services/imageService";
+import AudioPlayer, { AudioMeta, formatTime } from "./AudioPlayer";
 import Dialog from "./Dialog";
 import MergeResolver from "../repo/MergeResolver";
 import { notify } from "../../utils/notifications";
@@ -10,7 +11,7 @@ import forkIcon from "../../assets/fork.png";
 import alertIcon from "../../assets/alert.png";
 import { openVsCodeDiff } from "../../services/openService";
 import { highlightCode } from "../../utils/highlight";
-import { formatSize } from "../../utils/file";
+import { formatSize, isAudioFile } from "../../utils/file";
 import { useApp } from "../../context/AppContext";
 
 type Props = {
@@ -176,8 +177,15 @@ export default function DiffViewer(props: Props) {
 
   const isImageDiff = createMemo(() => Boolean(props.diff.oldFile || props.diff.newFile) &&
     /\.(png|jpe?g|gif|webp|ico)$/i.test(props.file));
+  const isAudioDiff = createMemo(() => Boolean(props.diff.oldFile || props.diff.newFile) &&
+    isAudioFile(props.file));
+  // Imagens e áudios usam o mesmo carregamento (data URL vinda do backend).
+  const isMediaDiff = () => isImageDiff() || isAudioDiff();
   const [oldImg, setOldImg] = createSignal<string>();
   const [newImg, setNewImg] = createSignal<string>();
+  const [mediaLoading, setMediaLoading] = createSignal(false);
+  const [oldAudioMeta, setOldAudioMeta] = createSignal<AudioMeta>();
+  const [newAudioMeta, setNewAudioMeta] = createSignal<AudioMeta>();
 
   createEffect(() => {
     props.onMergeStatusChange?.(showMergeResolver());
@@ -197,16 +205,27 @@ export default function DiffViewer(props: Props) {
     const repoPath = props.path;
     const relativeFile = props.file;
 
-    if (!isImageDiff()) {
+    if (!isMediaDiff()) {
       setOldImg(undefined);
       setNewImg(undefined);
+      setMediaLoading(false);
       return;
     }
+
+    setOldImg(undefined);
+    setNewImg(undefined);
+    setOldAudioMeta(undefined);
+    setNewAudioMeta(undefined);
+    setMediaLoading(true);
+
+    // O Local Changes pode mandar o caminho relativo ao repositório.
+    const resolvePath = (file: string) =>
+      /^([a-zA-Z]:[\\/]|[\\/])/.test(file) ? file : `${repoPath.replace(/[\\/]+$/, "")}/${file}`;
 
     const load = async (file?: string | null) => {
       if (!file) return undefined;
       try {
-        return await loadImage(file);
+        return await loadMedia(resolvePath(file));
       } catch {
         return undefined;
       }
@@ -214,7 +233,7 @@ export default function DiffViewer(props: Props) {
 
     const loadFromGit = async (spec: string) => {
       try {
-        return await loadGitImage(repoPath, spec);
+        return await loadGitMedia(repoPath, spec);
       } catch {
         return undefined;
       }
@@ -241,7 +260,23 @@ export default function DiffViewer(props: Props) {
     if (requestId !== imageRequestId) return;
     setOldImg(oldBase64);
     setNewImg(newBase64);
+    setMediaLoading(false);
   });
+
+  // Status conhecido (Local Changes) decide pelos flags; no commit decide pelos arquivos extraídos.
+  const showOldAudio = () => props.status !== undefined ? !isAddedImage() : Boolean(props.diff.oldFile);
+  const showNewAudio = () => props.status !== undefined
+    ? !isDeletedImage()
+    : Boolean(props.diff.newFile) || !props.diff.oldFile;
+  const isAudioComparison = () => showOldAudio() && showNewAudio();
+  const durationDelta = createMemo(() => {
+    const oldMeta = oldAudioMeta();
+    const newMeta = newAudioMeta();
+    if (!oldMeta || !newMeta) return undefined;
+    return newMeta.duration - oldMeta.duration;
+  });
+  const formatDelta = (delta: number) =>
+    `${delta >= 0 ? "+" : "−"}${formatTime(Math.abs(delta))}`;
 
   const hasConflict = createMemo(() => {
     const diff = props.diff.diff || "";
@@ -306,7 +341,68 @@ export default function DiffViewer(props: Props) {
         </div>
       </Show>
 
-      <Show when={previewUnavailable() && !isImageDiff()}>
+      <Show when={isAudioDiff() && !hasConflict()}>
+        <div class="h-full overflow-auto px-2 py-4">
+          <div class="mx-auto flex w-full max-w-4xl flex-col gap-4">
+            <Show when={isAudioComparison()}>
+              <div class="flex flex-wrap items-center gap-2 px-1 text-xs text-gray-500 dark:text-slate-400">
+                <i class="fa-solid fa-wave-square text-blue-500"></i>
+                <span class="font-semibold text-gray-700 dark:text-slate-200">{t('audio').compare}</span>
+                <Show when={oldAudioMeta() && newAudioMeta()}>
+                  <span class="opacity-40">•</span>
+                  <span>{t('audio').duration}:</span>
+                  <span class="font-mono tabular-nums">
+                    {formatTime(oldAudioMeta()!.duration)}
+                    <i class="fa-solid fa-arrow-right-long mx-1.5 text-[10px] opacity-60"></i>
+                    {formatTime(newAudioMeta()!.duration)}
+                  </span>
+                  <Show when={Math.abs(durationDelta() ?? 0) >= 0.5}>
+                    <span class="rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+                      classList={{
+                        "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300": (durationDelta() ?? 0) > 0,
+                        "bg-rose-500/10 text-rose-700 dark:text-rose-300": (durationDelta() ?? 0) < 0,
+                      }}>
+                      {formatDelta(durationDelta()!)}
+                    </span>
+                  </Show>
+                  <Show when={oldAudioMeta()!.size && newAudioMeta()!.size}>
+                    <span class="opacity-40">•</span>
+                    <span class="font-mono tabular-nums">
+                      {formatSize(oldAudioMeta()!.size)}
+                      <i class="fa-solid fa-arrow-right-long mx-1.5 text-[10px] opacity-60"></i>
+                      {formatSize(newAudioMeta()!.size)}
+                    </span>
+                  </Show>
+                </Show>
+              </div>
+            </Show>
+            <Show when={showOldAudio()}>
+              <AudioPlayer
+                src={oldImg()}
+                loading={mediaLoading()}
+                fileName={props.file}
+                label={isAudioComparison() ? t('merge').old_version : t('audio').deleted}
+                labelIcon={isAudioComparison() ? "fa-clock-rotate-left" : "fa-trash-can"}
+                accent="rose"
+                onMeta={setOldAudioMeta}
+              />
+            </Show>
+            <Show when={showNewAudio()}>
+              <AudioPlayer
+                src={newImg()}
+                loading={mediaLoading()}
+                fileName={props.file}
+                label={isAudioComparison() ? t('merge').new_version : t('audio').added}
+                labelIcon={isAudioComparison() ? "fa-wand-magic-sparkles" : "fa-plus"}
+                accent="emerald"
+                onMeta={setNewAudioMeta}
+              />
+            </Show>
+          </div>
+        </div>
+      </Show>
+
+      <Show when={previewUnavailable() && !isMediaDiff()}>
         <div class="h-full flex items-center justify-center p-8">
           <div class="max-w-xl w-full rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-8 text-center">
             <i class="fa-solid fa-file-circle-exclamation text-5xl text-amber-500 mb-4"></i>
@@ -328,7 +424,7 @@ export default function DiffViewer(props: Props) {
         </div>
       </Show>
 
-      <Show when={!previewUnavailable() && eolOnly() && (!hasConflict() || props.isStaged)}>
+      <Show when={!previewUnavailable() && !isAudioDiff() && eolOnly() && (!hasConflict() || props.isStaged)}>
         <div class="h-full flex items-center justify-center p-8">
           <div class="max-w-xl w-full rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/30 p-8 text-center">
             <i class="fa-solid fa-arrow-turn-down text-4xl text-sky-500 mb-4"></i>
@@ -355,7 +451,7 @@ export default function DiffViewer(props: Props) {
         </div>
       </Show>
 
-      <Show when={!previewUnavailable() && !eolOnly() && (!hasConflict() || props.isStaged)}>
+      <Show when={!previewUnavailable() && !isAudioDiff() && !eolOnly() && (!hasConflict() || props.isStaged)}>
         <div class="w-full min-w-full">
           <div class="font-mono text-sm rounded-md w-full custom-scrollbar">
             <div class="min-w-max flex flex-col">

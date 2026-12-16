@@ -1451,5 +1451,27 @@
     "install_failed": "Não foi possível instalar a atualização automaticamente.",
     "download_manually": "Baixar no GitHub",
     "retry": "Tentar de novo"
+  },
+  "audio": {
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "rewind": "Voltar 5s",
+    "forward": "Avançar 5s",
+    "mute": "Silenciar",
+    "unmute": "Ativar som",
+    "volume": "Volume",
+    "loop": "Repetir",
+    "speed": "Velocidade",
+    "loading": "Carregando áudio...",
+    "unavailable": "Áudio indisponível nesta versão",
+    "unsupported": "Este formato não pôde ser reproduzido aqui.",
+    "added": "Arquivo novo",
+    "deleted": "Arquivo removido",
+    "duration": "Duração",
+    "compare": "Comparação de áudio",
+    "shortcuts": "Espaço reproduz/pausa · ←/→ 5s · M silencia",
+    "mono": "Mono",
+    "stereo": "Estéreo",
+    "channels": "{{count}} canais"
   }
 }

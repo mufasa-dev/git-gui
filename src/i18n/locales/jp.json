@@ -1451,5 +1451,27 @@
     "install_failed": "アップデートを自動でインストールできませんでした。",
     "download_manually": "GitHub からダウンロード",
     "retry": "再試行"
+  },
+  "audio": {
+    "play": "再生",
+    "pause": "一時停止",
+    "rewind": "5秒戻る",
+    "forward": "5秒進む",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "volume": "音量",
+    "loop": "リピート",
+    "speed": "再生速度",
+    "loading": "オーディオを読み込み中...",
+    "unavailable": "このバージョンのオーディオは利用できません",
+    "unsupported": "この形式はここでは再生できません。",
+    "added": "新規ファイル",
+    "deleted": "削除されたファイル",
+    "duration": "再生時間",
+    "compare": "オーディオ比較",
+    "shortcuts": "スペース 再生/一時停止 · ←/→ 5秒 · M ミュート",
+    "mono": "モノラル",
+    "stereo": "ステレオ",
+    "channels": "{{count}} チャンネル"
   }
 }

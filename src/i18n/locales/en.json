@@ -1451,5 +1451,27 @@
     "install_failed": "The update couldn't be installed automatically.",
     "download_manually": "Download on GitHub",
     "retry": "Try again"
+  },
+  "audio": {
+    "play": "Play",
+    "pause": "Pause",
+    "rewind": "Back 5s",
+    "forward": "Forward 5s",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "loop": "Loop",
+    "speed": "Speed",
+    "loading": "Loading audio...",
+    "unavailable": "Audio not available for this version",
+    "unsupported": "This format couldn't be played here.",
+    "added": "New file",
+    "deleted": "Deleted file",
+    "duration": "Duration",
+    "compare": "Audio comparison",
+    "shortcuts": "Space play/pause · ←/→ 5s · M mute",
+    "mono": "Mono",
+    "stereo": "Stereo",
+    "channels": "{{count}} channels"
   }
 }

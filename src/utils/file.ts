@@ -481,3 +481,10 @@ export function isUnsupportedPreviewFile(filename: string): boolean {
   const normalized = filename.toLowerCase();
   return UNSUPPORTED_EXTENSIONS.some(extension => normalized.endsWith(extension));
 }
+/** Extensões de áudio que o player embutido consegue reproduzir. */
+export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'weba'];
+
+export function isAudioFile(filename: string): boolean {
+  const extension = filename.split('.').pop()?.toLowerCase() ?? '';
+  return filename.includes('.') && AUDIO_EXTENSIONS.includes(extension);
+}
