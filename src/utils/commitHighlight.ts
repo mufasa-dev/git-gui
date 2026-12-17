@@ -13,6 +13,7 @@ const AUTOSQUASH = "text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-500/15 rou
 const WIP = "text-amber-700 dark:text-amber-300 bg-amber-500/20 rounded-sm";
 const BULLET = "text-sky-600 dark:text-sky-400";
 const EMAIL = "text-gray-400 dark:text-gray-500";
+const VERSION = "font-semibold text-rose-600 dark:text-rose-400";
 
 export const BODY_LINE_LIMIT = 72;
 
@@ -24,7 +25,7 @@ const TRAILER_KEYS = new Set([
 
 const CLOSING_KEYS = new Set(["closes", "fixes", "resolves", "refs", "ref", "see-also"]);
 
-const INLINE_PATTERN = /(`[^`\n]+`)|(https?:\/\/[^\s<>()]+)|((?:[Cc]lose[sd]?|[Ff]ix(?:e[sd])?|[Rr]esolve[sd]?|CLOSES|FIXES|RESOLVES)\s*:?\s+)(?=(?:[\w.-]+\/[\w.-]+)?(?:AB)?#\d+)|((?:[\w.-]+\/[\w.-]+)?(?:AB)?#\d+)|\b([A-Z][A-Z0-9]+-\d+)\b/g;
+const INLINE_PATTERN = /(`[^`\n]+`)|(https?:\/\/[^\s<>()]+)|((?:[Cc]lose[sd]?|[Ff]ix(?:e[sd])?|[Rr]esolve[sd]?|CLOSES|FIXES|RESOLVES)\s*:?\s+)(?=(?:[\w.-]+\/[\w.-]+)?(?:AB)?#\d+)|((?:[\w.-]+\/[\w.-]+)?(?:AB)?#\d+)|\b([A-Z][A-Z0-9]+-\d+)\b|\b(v\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?)\b/g;
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -41,7 +42,7 @@ function inlineTokens(text: string): Token[] {
       continue;
     }
     if (match.index > last) tokens.push({ text: text.slice(last, match.index) });
-    const cls = match[1] ? CODE : match[2] ? URL_CLASS : match[3] ? KEYWORD : CARD;
+    const cls = match[1] ? CODE : match[2] ? URL_CLASS : match[3] ? KEYWORD : match[6] ? VERSION : CARD;
     tokens.push({ text: match[0], cls });
     last = match.index + match[0].length;
   }
@@ -105,6 +106,14 @@ export function analyzeCommitTitle(raw: string): TitleAnalysis {
     if (conventional[4]) tokens.push({ text: conventional[4], cls: BREAKING });
     tokens.push({ text: conventional[5], cls: color });
     rest = rest.slice(conventional[0].length);
+  }
+
+  // Título que é só a versão ("v2.0.0" ou "2.0.0 - notas"): a versão em destaque.
+  const version = type ? null : rest.match(/^(\s*)(v\d+\.\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?|\d+\.\d+\.\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)(?=$|\s|:)/i);
+  if (version) {
+    if (version[1]) tokens.push({ text: version[1] });
+    tokens.push({ text: version[2], cls: VERSION });
+    rest = rest.slice(version[0].length);
   }
 
   tokens.push(...inlineTokens(rest));

@@ -10,6 +10,8 @@ interface Props {
 
 interface ParsedCommitMessage {
   isMerge: boolean;
+  /** Commit de versão ("v2.0.0", "2.0.0 - notas"): a versão aparece em destaque. */
+  version?: string | null;
   mergeLabel?: string;
   branchName?: string;
   type?: string | null;
@@ -17,6 +19,9 @@ interface ParsedCommitMessage {
   mainContent?: string;
   fullMessage?: string;
 }
+
+/** Cor das versões (v2.0.0) nas mensagens de commit. */
+const VERSION_CLASS = "font-semibold text-rose-600 dark:text-rose-400";
 
 const CommitMessage = (props: Props) => {
   const parsed = createMemo<ParsedCommitMessage>(() => {
@@ -49,6 +54,17 @@ const CommitMessage = (props: Props) => {
       };
     }
 
+    // Commit de versão: "v2.0.0", "2.0.0", "v2.0.0-beta.1 - notas da versão".
+    const versionMatch = msg.match(/^(v\d+\.\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?|\d+\.\d+\.\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)(?=$|\s|:)\s*(?:[:–—-]\s*)?(.*)$/i);
+    if (versionMatch) {
+      return {
+        isMerge: false,
+        version: versionMatch[1],
+        mainContent: versionMatch[2],
+        fullMessage: msg,
+      };
+    }
+
     // Aceita tanto "feat(scope): mensagem" quanto "feat: (scope): mensagem".
     const malformedTagMatch = msg.match(/^([\w-]+)\s*:(?!\/\/)\s*\(([^)]+)\)\s*:?[ \t]*(.*)$/);
     const conventionalTagMatch = msg.match(/^([\w-]+)(?:\(([^)]+)\))?\s*:(?!\/\/)\s*(.*)$/);
@@ -71,11 +87,16 @@ const CommitMessage = (props: Props) => {
   });
 
   const renderContentWithCards = (text: string) => {
-    const parts = text.split(/(#\d+)/g);
+    // Cards (#123) e versões no meio do texto ("release v2.0.0").
+    const parts = text.split(/(#\d+|\bv\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?\b)/g);
     return (
       <For each={parts}>
         {(part) => (
-          <Show when={/^#\d+$/.test(part)} fallback={<span>{part}</span>}>
+          <Show when={/^#\d+$/.test(part)} fallback={
+            <Show when={/^v\d+\.\d+/.test(part)} fallback={<span>{part}</span>}>
+              <span class={VERSION_CLASS}>{part}</span>
+            </Show>
+          }>
             <span
               onClick={(e) => {
                 if (!props.canClickOnCard) return;
@@ -106,7 +127,15 @@ const CommitMessage = (props: Props) => {
           </div>
         }
       >
-        <Show when={parsed().type} fallback={renderContentWithCards(parsed().fullMessage || "")}>
+        <Show when={parsed().version}>
+          <span class={`${VERSION_CLASS} inline-flex items-center gap-1`} title={parsed().version!}>
+            <i class="fa-solid fa-tag text-[0.8em]" aria-hidden="true"></i>{parsed().version}
+          </span>
+          <Show when={parsed().mainContent}>
+            {" "}{renderContentWithCards(parsed().mainContent!)}
+          </Show>
+        </Show>
+        <Show when={!parsed().version && parsed().type} fallback={<Show when={!parsed().version}>{renderContentWithCards(parsed().fullMessage || "")}</Show>}>
           <span class={commitColors[parsed().type!] || "text-gray-500 dark:text-gray-400"}>{parsed().type}</span>
           <Show when={parsed().scope}>
             <span class="text-gray-500 dark:text-gray-400">({parsed().scope})</span>

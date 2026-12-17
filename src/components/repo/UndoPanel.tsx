@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import Dialog from "../ui/Dialog";
+import CommitMessage from "../ui/CommitMessage";
 import { useApp } from "../../context/AppContext";
 import { notify } from "../../utils/notifications";
 import { formatRelativeDate } from "../../utils/date";
@@ -87,6 +88,13 @@ export default function UndoPanel(props: Props) {
     }
     return entry.subject || entry.message;
   };
+
+  /** Texto da ação: troca de branch "a → b" em texto simples; commits com o destaque do app (feat:, v2.0.0...). */
+  const DescribeText = (p: { entry: { kind: ReflogKind; message: string; subject: string }; class: string }) => (
+    <Show when={p.entry.kind !== "checkout" && p.entry.subject} fallback={<p class={p.class}>{describe(p.entry)}</p>}>
+      <CommitMessage message={p.entry.subject} class={`${p.class} whitespace-nowrap`} />
+    </Show>
+  );
 
   const plan = () => {
     const current = preview();
@@ -228,9 +236,9 @@ export default function UndoPanel(props: Props) {
                           </Show>
                           <span class="text-xs text-gray-400">{relative(current().timestamp)}</span>
                         </div>
-                        <p class="mt-0.5 truncate text-sm text-gray-600 dark:text-gray-300" title={describe(current())}>
-                          {describe(current())}
-                        </p>
+                        <div class="mt-0.5 min-w-0" title={describe(current())}>
+                          <DescribeText entry={current()} class="truncate text-sm text-gray-600 dark:text-gray-300" />
+                        </div>
                         <p class="mt-2 flex items-start gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                           <i class="fa-solid fa-arrow-turn-up mt-0.5 -scale-x-100 rotate-90 text-[10px]" />
                           <span>{plan()}</span>
@@ -295,7 +303,9 @@ export default function UndoPanel(props: Props) {
                           <span class="rounded-full bg-blue-500/15 px-1.5 text-[10px] font-semibold text-blue-600 dark:text-blue-300">{tx().current}</span>
                         </Show>
                       </div>
-                      <p class="truncate text-xs text-gray-500 dark:text-gray-400" title={`${entry.action}: ${entry.message}`}>{describe(entry)}</p>
+                      <div class="min-w-0" title={`${entry.action}: ${entry.message}`}>
+                        <DescribeText entry={entry} class="truncate text-xs text-gray-500 dark:text-gray-400" />
+                      </div>
                     </div>
                     <div class="hidden shrink-0 items-center gap-0.5 group-hover/entry:flex" classList={{ "!flex": expanded()?.index === entry.index }}>
                       <Show when={entry.index !== 0}>
@@ -307,9 +317,9 @@ export default function UndoPanel(props: Props) {
                         <i class="fa-solid fa-code-branch" />
                       </button>
                     </div>
-                    <div class="w-24 shrink-0 text-right">
+                    <div class="w-44 shrink-0 text-right">
                       <p class="font-mono text-[11px] text-gray-500 dark:text-gray-400">{entry.sha.slice(0, 7)}</p>
-                      <p class="text-[11px] text-gray-400">{relative(entry.timestamp)}</p>
+                      <p class="whitespace-nowrap text-[11px] text-gray-400">{relative(entry.timestamp)}</p>
                     </div>
                   </div>
 
