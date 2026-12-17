@@ -1,12 +1,9 @@
 import { createResource, createSignal, For, Show } from "solid-js";
-import { getBranchFileContent, getBranchFileMetadata, getBranchFilePage, getMostModifiedFiles, getUserMostModifiedFiles } from "../../services/gitService";
+import { getMostModifiedFiles, getUserMostModifiedFiles } from "../../services/gitService";
 import FileIcon from "../ui/FileIcon";
 import { useApp } from "../../context/AppContext";
-import Dialog from "../ui/Dialog";
-import { FileViewerContainer } from "../files/FileViewerContainer";
+import { FileViewerDialog } from "../files/FileViewerDialog";
 import { Repo } from "../../models/Repo.model";
-import { useLoading } from "../ui/LoadingContext";
-import { UNSUPPORTED_EXTENSIONS } from "../../utils/file";
 
 interface Props {
   path: string;
@@ -17,18 +14,8 @@ interface Props {
 }
 
 export default function HotspotsTable(props: Props) {
-  const [showFileModal, setShowFileModal] = createSignal(false);
-  const [selectedFile, setSelectedFile] = createSignal({} as { name: string });
-  const [fileContent, setFileContent] = createSignal<string | null>(null);
-  const [isImage, setIsImage] = createSignal(false);
-  const [isBinary, setIsBinary] = createSignal(false);
-  const [isPreviewLimited, setIsPreviewLimited] = createSignal(false);
-  const [nextLine, setNextLine] = createSignal<number | null>(null);
-  const [isLoadingMore, setIsLoadingMore] = createSignal(false);
-  const [selectedFilePath, setSelectedFilePath] = createSignal<string[]>([]);
-  const [fileMeta, setFileMeta] = createSignal<{size: number, lines: number | null} | null>(null);
-  const { t, locale } = useApp();
-  const { showLoading, hideLoading } = useLoading();
+  const [openPath, setOpenPath] = createSignal<string | null>(null);
+  const { t } = useApp();
 
   const [hotspots] = createResource(
     () => ({ path: props.path, branch: props.branch }),
@@ -40,69 +27,6 @@ export default function HotspotsTable(props: Props) {
       return await getMostModifiedFiles(params.path, params.branch);
     }
   );
-
-  const handleFileClick = async (path: string) => {
-    const extension = path.substring(path.lastIndexOf('.')).toLowerCase();
-    const unsupported = UNSUPPORTED_EXTENSIONS.includes(extension);
-    setIsBinary(unsupported);
-
-    if (unsupported) {
-      setFileContent("");
-      setIsImage(false);
-      setNextLine(null);
-      setIsLoadingMore(false);
-      setSelectedFilePath([path]);
-      const data = await getBranchFileMetadata(props.repo.path, props.branch, path);
-      setIsBinary(data.isBinary);
-      setIsPreviewLimited(!data.isPreviewable);
-      setFileMeta({size: data.size, lines: null});
-      return; 
-    }
-    
-    showLoading(t('loading').loading_file);
-    try {
-      const data = await getBranchFileContent(props.repo.path, props.branch, path);
-      setIsImage(data.isImage);
-      setIsBinary(data.isBinary);
-      setIsPreviewLimited(!data.isPreviewable);
-      setNextLine(data.nextLine ?? (data.truncated ? data.lineCount : null));
-      setIsLoadingMore(false);
-      setFileContent(data.content);
-      setFileMeta({size: data.size, lines: data.lineCount});
-      setSelectedFilePath([path]);
-      setSelectedFile({name: path});
-      setShowFileModal(true);
-    } catch (e) {
-      setFileContent(t('error').load_file);
-    } finally {
-      hideLoading();
-    }
-  }
-
-  const loadMoreFileContent = async () => {
-    const path = selectedFilePath()[0];
-    const branch = props.branch;
-    const startLine = nextLine();
-    if (!path || !branch || startLine === null || isLoadingMore() || isPreviewLimited()) return;
-
-    setIsLoadingMore(true);
-    try {
-      const data = await getBranchFilePage(props.repo.path, branch, path, startLine);
-      if (selectedFilePath()[0] !== path) return;
-
-      setFileContent((previous) => `${previous || ""}${data.content}`);
-      setNextLine(data.nextLine ?? (data.truncated
-        ? startLine + (data.lineCount || 0)
-        : null));
-      setFileMeta((previous) => previous
-        ? { ...previous, lines: (previous.lines || 0) + (data.lineCount || 0) }
-        : previous);
-    } catch (error) {
-      console.error("Erro ao carregar a próxima página do arquivo:", error);
-    } finally {
-      setIsLoadingMore(false);
-    }
-  };
 
   return (
     <div class="p-2 h-full flex flex-col overflow-hidden">
@@ -135,7 +59,7 @@ export default function HotspotsTable(props: Props) {
                 </tr>
               }>
                 {(file) => (
-                  <tr class="group" onClick={() => handleFileClick(file.name)}>
+                  <tr class="group cursor-pointer" onClick={() => setOpenPath(file.name)}>
                     <td class="max-w-[200px]">
                       <div class="flex flex-col">
                         <span class="truncate text-xs text-gray-900 dark:text-gray-200 font-mono group-hover:text-blue-400 transition-colors flex items-center gap-1">
@@ -176,57 +100,13 @@ export default function HotspotsTable(props: Props) {
         </div>
       </Show>
 
-      <Show when={showFileModal()}>
-        <Dialog
-            open={true}
-            onClose={() => setShowFileModal(false)}
-            title={selectedFile()?.name.split('/').pop()}
-            icon="fa-solid fa-file-code"
-            iconColor="text-cyan-600 dark:text-cyan-300"
-            width="calc(100% - 30px)" bodyClass="p-2"
-        >
-          <FileViewerContainer
-            repoName={props.repo.name}
-            repoPath={props.repo.path}
-            selectedBranch={props.branch}
-            branchOptions={[]}
-            isCurrentBranch={false}
-            selectedFilePath={selectedFilePath()}
-            isDirectory={false}
-            directoryEntries={[]}
-            directoryLoading={false}
-            directoryError={false}
-            readme={null}
-            loadReadmeImage={async () => ""}
-            onReadmeLink={() => {}}
-            fileContent={fileContent()}
-            fileLoading={fileContent() === null}
-            fileError={false}
-            pathHistory={null}
-            lastCommit={null}
-            lastCommitLoading={false}
-            fileMeta={fileMeta()}
-            isImage={isImage()}
-            isBinary={isBinary()}
-            previewLimited={isPreviewLimited()}
-            hasMoreContent={nextLine() !== null}
-            isLoadingMore={isLoadingMore()}
-            onLoadMore={loadMoreFileContent}
-            showHistory={false}
-            setShowHistory={() => {}}
-            isEditing={false}
-            setIsEditing={() => {}}
-            onEditorDirtyChange={() => {}}
-            isComparing={false}
-            setIsComparing={() => {}}
-            onFileClick={() => {}}
-            onGoBack={() => {}}
-            onSelectCommit={props.selectCommit}
-            t={t}
-            locale={locale()}
-          />
-        </Dialog>
-      </Show>
+      <FileViewerDialog
+        path={openPath()}
+        repo={props.repo}
+        branch={props.branch}
+        onClose={() => setOpenPath(null)}
+        onSelectCommit={props.selectCommit}
+      />
     </div>
   );
-}
+}

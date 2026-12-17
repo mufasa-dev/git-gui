@@ -230,7 +230,7 @@ export default function Dashboard(props: { repo: Repo; branch?: string, class?: 
         </DashboardPanel>
 
         <DashboardPanel loading={false} class="row-span-2">
-          <HotspotsTable path={props.repo.path} branch={props.branch || ""} repo={props.repo} selectCommit={selectCommit} />
+          <HotspotsTable path={props.repo.path} branch={props.branch || ""} repo={props.repo} selectCommit={(hash) => void openCommitDetails(hash)} />
         </DashboardPanel>
 
         <DashboardPanel loading={commitsLoading()} class="col-span-2">

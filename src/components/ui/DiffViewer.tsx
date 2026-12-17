@@ -195,6 +195,20 @@ export default function DiffViewer(props: Props) {
   const isAddedImage = () => props.status === "untracked" || props.status === "added";
   const isDeletedImage = () => props.status === "deleted";
 
+  // Nos detalhes do commit não há status: o próprio diff do git diz se o arquivo foi
+  // criado ou apagado ("new file mode", "/dev/null"). Vale para imagem e áudio.
+  const diffHeader = () => props.diff.diff ?? "";
+  const isAddedMedia = () => props.status !== undefined
+    ? isAddedImage()
+    : /^new file mode/m.test(diffHeader()) || /^--- \/dev\/null/m.test(diffHeader())
+      || /Binary files \/dev\/null and /.test(diffHeader())
+      || (!props.diff.oldFile && !!props.diff.newFile);
+  const isDeletedMedia = () => props.status !== undefined
+    ? isDeletedImage()
+    : /^deleted file mode/m.test(diffHeader()) || /^\+\+\+ \/dev\/null/m.test(diffHeader())
+      || / and \/dev\/null differ/.test(diffHeader())
+      || (!!props.diff.oldFile && !props.diff.newFile);
+
   let imageRequestId = 0;
   createEffect(async () => {
     const requestId = ++imageRequestId;
@@ -264,10 +278,8 @@ export default function DiffViewer(props: Props) {
   });
 
   // Status conhecido (Local Changes) decide pelos flags; no commit decide pelos arquivos extraídos.
-  const showOldAudio = () => props.status !== undefined ? !isAddedImage() : Boolean(props.diff.oldFile);
-  const showNewAudio = () => props.status !== undefined
-    ? !isDeletedImage()
-    : Boolean(props.diff.newFile) || !props.diff.oldFile;
+  const showOldAudio = () => !isAddedMedia();
+  const showNewAudio = () => !isDeletedMedia() || isAddedMedia();
   const isAudioComparison = () => showOldAudio() && showNewAudio();
   const durationDelta = createMemo(() => {
     const oldMeta = oldAudioMeta();
@@ -320,18 +332,18 @@ export default function DiffViewer(props: Props) {
       <Show when={isBinary() && isImageDiff() && !hasConflict()}>
         <div class="h-[100%] py-2">
           <div class="flex gap-4 p-4 border border-gray-300 dark:border-gray-900 rounded-md h-[100%] items-center">
-            <Show when={!isAddedImage()}>
+            <Show when={!isAddedMedia()}>
               <div class="flex-1 flex flex-col items-center justify-center h-[100%] dark:border-gray-900"
-                classList={{ "border-r": !isDeletedImage() }}>
-                <p class="text-sm text-gray-500 mb-auto">{t('merge').old_version}</p>
+                classList={{ "border-r": !isDeletedMedia() }}>
+                <p class="text-sm text-gray-500 mb-auto">{isDeletedMedia() ? t('audio').deleted : t('merge').old_version}</p>
                 <Show when={oldImg()} fallback={<p class="text-gray-400 mb-auto">{t('merge').not_avaliable}</p>}>
                   <img src={oldImg()} alt="Versão antiga" class="max-w-full max-h-96 object-contain mx-auto mb-auto" />
                 </Show>
               </div>
             </Show>
-            <Show when={!isDeletedImage()}>
+            <Show when={!isDeletedMedia() || isAddedMedia()}>
               <div class="flex-1 flex flex-col items-center justify-center h-[100%]">
-                <p class="text-sm text-gray-500 mb-auto">{t('merge').new_version}</p>
+                <p class="text-sm text-gray-500 mb-auto">{isAddedMedia() ? t('audio').added : t('merge').new_version}</p>
                 <Show when={newImg()} fallback={<p class="text-gray-400 mb-auto">{t('merge').not_avaliable}</p>}>
                   <img src={newImg()} alt="Versão nova" class="max-w-full max-h-96 object-contain mx-auto mb-auto" />
                 </Show>
