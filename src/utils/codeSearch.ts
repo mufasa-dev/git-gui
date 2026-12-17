@@ -86,3 +86,59 @@ export function markMatchesInElement(root: HTMLElement, regex: RegExp, className
   }
   return ranges.length;
 }
+
+/**
+ * Texto de substituição pronto para `String.replace`: no modo literal o `$` não é especial;
+ * no modo regex valem `$1`, `$&` etc. (e `\n` / `\t` viram quebra de linha / tab, como no VS Code).
+ */
+export function replacementFor(replacement: string, regexMode: boolean): string {
+  if (!regexMode) return replacement.replace(/\$/g, "$$$$");
+  return replacement.replace(/\\(\\|n|t)/g, (_, char: string) => (char === "n" ? "\n" : char === "t" ? "\t" : "\\"));
+}
+
+/** Prévia de como um trecho encontrado fica depois da substituição. */
+export function previewReplacement(matched: string, regex: RegExp | null, replacement: string, regexMode: boolean): string {
+  if (!regex) return replacement;
+  try {
+    const single = new RegExp(regex.source, regex.flags.replace("g", ""));
+    return matched.replace(single, replacementFor(replacement, regexMode));
+  } catch {
+    return replacement;
+  }
+}
+
+/**
+ * Substitui as ocorrências só nas linhas indicadas (1 = primeira linha).
+ * Mantém `\r\n`/`\n` como estavam no arquivo.
+ */
+export function replaceInLines(
+  content: string,
+  lineNumbers: Iterable<number>,
+  regex: RegExp,
+  replacement: string,
+  regexMode: boolean,
+): { content: string; count: number } {
+  const targets = new Set(lineNumbers);
+  const lines = content.split("\n");
+  const value = replacementFor(replacement, regexMode);
+  let count = 0;
+
+  for (const lineNumber of targets) {
+    const index = lineNumber - 1;
+    if (index < 0 || index >= lines.length) continue;
+    const raw = lines[index];
+    const hasCR = raw.endsWith("\r");
+    const text = hasCR ? raw.slice(0, -1) : raw;
+    regex.lastIndex = 0;
+    const replaced = [...text.matchAll(regex)].length;
+    regex.lastIndex = 0;
+    // O replace nativo resolve $1, $& etc. no contexto da linha inteira.
+    const next = replaced > 0 ? text.replace(regex, value) : text;
+    if (replaced > 0 && next !== text) {
+      lines[index] = hasCR ? `${next}\r` : next;
+      count += replaced;
+    }
+  }
+
+  return { content: lines.join("\n"), count };
+}

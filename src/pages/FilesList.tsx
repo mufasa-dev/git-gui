@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, on, onCleanup, onMount, batch } from "solid-js";
+import { createSignal, createEffect, createMemo, on, onCleanup, onMount, batch, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Repo } from "../models/Repo.model";
 import { Commit } from "../models/Commit.model";
@@ -14,6 +14,15 @@ import { FileSidebar, type SidebarMode } from "../components/files/FileSidebar";
 import { CodeSearchPanel } from "../components/files/CodeSearchPanel";
 import { FileViewerContainer, type DirectoryEntry, type ReadmeState, type RevealTarget } from "../components/files/FileViewerContainer";
 import { UNSUPPORTED_EXTENSIONS, isAudioFile } from "../utils/file";
+import ContextMenu, { type ContextMenuItem } from "../components/ui/ContextMenu";
+import ConfirmModal from "../components/ui/ConfirmModal";
+import { copyWorktreeEntries, deleteWorktreeEntries } from "../services/fileOpsService";
+import { openFileManager } from "../services/openService";
+import { notify } from "../utils/notifications";
+
+/** Arquivos copiados pelo menu de contexto (fica valendo ao trocar de tela). */
+const [fileClipboard, setFileClipboard] = createSignal<{ repo: string; paths: string[] } | null>(null);
+type TreeTarget = { path: string; isFolder: boolean };
 
 const README_PATTERN = /^readme(\.(md|markdown|mdown|mkd|txt))?$/i;
 
@@ -460,6 +469,147 @@ export default function FileList(props: {
     onCleanup(() => window.removeEventListener("keydown", onKeyDown));
   });
 
+  // ---- Menu de contexto da árvore (só na branch atual) -------------------
+  const [treeMenu, setTreeMenu] = createSignal<{ x: number; y: number; target: TreeTarget } | null>(null);
+  const [pendingDelete, setPendingDelete] = createSignal<TreeTarget | null>(null);
+  const [fileOpBusy, setFileOpBusy] = createSignal(false);
+
+  const fm = () => t("file_menu");
+  const clipboardPaths = () => {
+    const clip = fileClipboard();
+    return clip && clip.repo === props.repo.path ? clip.paths : [];
+  };
+  const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+  const targetDirOf = (target: TreeTarget) => (target.isFolder ? target.path : parentOf(target.path));
+  const nameOf = (path: string) => path.split("/").pop() || props.repo.name;
+  const filesInside = (path: string) => branchFiles().filter((file) => file.startsWith(`${path}/`)).length;
+
+  /** Caminho completo no disco, com o separador do sistema. */
+  const absolutePath = (path: string) => {
+    const root = props.repo.path.replace(/[\\/]+$/, "");
+    const separator = root.includes("\\") ? "\\" : "/";
+    return path ? `${root}${separator}${path.split("/").join(separator)}` : root;
+  };
+
+  const refreshAfterFileOps = async () => {
+    await loadTree(props.repo.path, selectedBranch(), true);
+    if (selectedIsDir()) openDirectory(currentPath(), true);
+  };
+
+  const copyToClipboard = (target: TreeTarget) => {
+    if (!target.path) return;
+    setFileClipboard({ repo: props.repo.path, paths: [target.path] });
+    notify.info(fm().title, fm().copied.replace("{{name}}", nameOf(target.path)));
+  };
+
+  const pasteInto = async (target: TreeTarget) => {
+    const sources = clipboardPaths();
+    if (!sources.length || fileOpBusy()) return;
+    setFileOpBusy(true);
+    try {
+      // Colar uma pasta nela mesma (ou dentro dela) vira "colar ao lado", como no VS Code.
+      let targetDir = targetDirOf(target);
+      for (const source of sources) {
+        if (targetDir === source || targetDir.startsWith(`${source}/`)) targetDir = parentOf(source);
+      }
+      const created = await copyWorktreeEntries(props.repo.path, sources, targetDir, fm().copy_suffix);
+      notify.success(fm().title, created.length === 1
+        ? fm().pasted_one.replace("{{name}}", nameOf(created[0]))
+        : fm().pasted_other.replace("{{count}}", String(created.length)));
+      await refreshAfterFileOps();
+    } catch (error) {
+      notify.error(fm().paste, String(error));
+    } finally {
+      setFileOpBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    const target = pendingDelete();
+    setPendingDelete(null);
+    if (!target?.path || fileOpBusy()) return;
+    if (!confirmLeaveEditor()) return;
+    setFileOpBusy(true);
+    try {
+      await deleteWorktreeEntries(props.repo.path, [target.path]);
+      notify.success(fm().title, fm().deleted.replace("{{name}}", nameOf(target.path)));
+      // Tira da "área de transferência" o que foi apagado.
+      const clip = fileClipboard();
+      if (clip) {
+        const remaining = clip.paths.filter((path) => path !== target.path && !path.startsWith(`${target.path}/`));
+        setFileClipboard(remaining.length ? { ...clip, paths: remaining } : null);
+      }
+      // O item aberto foi apagado: volta para a pasta de cima.
+      const open = currentPath();
+      if (open === target.path || open.startsWith(`${target.path}/`)) {
+        setIsEditing(false);
+        setEditorDirty(false);
+        openDirectory(parentOf(target.path));
+      }
+      await refreshAfterFileOps();
+    } catch (error) {
+      notify.error(fm().delete, String(error));
+    } finally {
+      setFileOpBusy(false);
+    }
+  };
+
+  const copyPath = async (target: TreeTarget, relative: boolean) => {
+    try {
+      await navigator.clipboard.writeText(relative ? target.path || "." : absolutePath(target.path));
+      notify.info(fm().title, fm().path_copied);
+    } catch (error) {
+      notify.error(fm().title, String(error));
+    }
+  };
+
+  const treeMenuItems = (target: TreeTarget): ContextMenuItem[] => {
+    const isRoot = !target.path;
+    const pasteHere = clipboardPaths().length > 0;
+    const items: ContextMenuItem[] = [];
+    if (!isRoot) {
+      items.push({ label: fm().copy, icon: "fa-regular fa-copy", action: () => copyToClipboard(target) });
+    }
+    items.push({
+      label: pasteHere && clipboardPaths().length === 1
+        ? fm().paste_named.replace("{{name}}", nameOf(clipboardPaths()[0]))
+        : fm().paste,
+      icon: "fa-regular fa-paste",
+      disabled: !pasteHere || fileOpBusy(),
+      hr: true,
+      action: () => void pasteInto(target),
+    });
+    items.push({ label: fm().copy_path, icon: "fa-solid fa-link", action: () => void copyPath(target, false) });
+    if (!isRoot) items.push({ label: fm().copy_relative_path, icon: "fa-solid fa-route", action: () => void copyPath(target, true) });
+    items.push({
+      label: fm().reveal,
+      icon: "fa-regular fa-folder-open",
+      hr: !isRoot,
+      action: () => void openFileManager(absolutePath(targetDirOf(target))).catch((error) => notify.error(fm().reveal, String(error))),
+    });
+    if (!isRoot) {
+      items.push({ label: fm().delete, icon: "fa-regular fa-trash-can", danger: true, disabled: fileOpBusy(), action: () => setPendingDelete(target) });
+    }
+    return items;
+  };
+
+  /** Atalhos com a árvore em foco: Ctrl+C, Ctrl+V e Delete (só na branch atual). */
+  const onTreeKeyDown = (event: KeyboardEvent) => {
+    if (!isWorktree()) return;
+    const target: TreeTarget = { path: currentPath(), isFolder: selectedIsDir() };
+    const ctrl = event.ctrlKey || event.metaKey;
+    if (ctrl && event.key.toLowerCase() === "c" && target.path) {
+      event.preventDefault();
+      copyToClipboard(target);
+    } else if (ctrl && event.key.toLowerCase() === "v") {
+      event.preventDefault();
+      void pasteInto(target);
+    } else if (event.key === "Delete" && target.path) {
+      event.preventDefault();
+      setPendingDelete(target);
+    }
+  };
+
   const handleGoBack = (path: string) => {
     if (!path || path === ".") return;
     const parts = path.split("/");
@@ -536,6 +686,11 @@ export default function FileList(props: {
         sidebarWidth={sidebarWidth()}
         isResizing={isResizing()}
         setIsResizing={setIsResizing}
+        onTreeContextMenu={isWorktree()
+          ? (event, target) => setTreeMenu({ x: event.clientX, y: event.clientY, target })
+          : undefined}
+        onTreeKeyDown={onTreeKeyDown}
+        contextPath={treeMenu()?.target.path ?? null}
         mode={sidebarMode()}
         onModeChange={(mode) => (mode === "search" ? openSearch() : setSidebarMode(mode))}
         searchPanel={
@@ -546,6 +701,12 @@ export default function FileList(props: {
             focusNonce={searchFocusNonce()}
             selected={reveal() && !selectedIsDir() ? { path: reveal()!.path, line: reveal()!.line } : null}
             onOpenMatch={(path, line, pattern) => void openSearchMatch(path, line, pattern)}
+            onFilesChanged={(paths) => {
+              // Recarrega o arquivo aberto se a substituição mexeu nele.
+              const path = currentPath();
+              if (path && !selectedIsDir() && !isEditing() && paths.includes(path)) void openFile(path);
+              void loadTree(props.repo.path, selectedBranch(), true);
+            }}
             t={t}
           />
         }
@@ -623,6 +784,34 @@ export default function FileList(props: {
           selectCommit={selectCommit}
         />
       </Dialog>
+
+      <Show when={treeMenu()} keyed>
+        {(menu) => (
+          <ContextMenu
+            name={menu.target.path ? nameOf(menu.target.path) : props.repo.name}
+            position={{ x: menu.x, y: menu.y }}
+            items={treeMenuItems(menu.target)}
+            onClose={() => setTreeMenu(null)}
+          />
+        )}
+      </Show>
+
+      <ConfirmModal
+        isOpen={pendingDelete() !== null}
+        title={fm().delete_title}
+        message={(() => {
+          const target = pendingDelete();
+          if (!target) return "";
+          const name = nameOf(target.path);
+          return target.isFolder
+            ? fm().delete_folder_message.replace("{{name}}", name).replace("{{count}}", String(filesInside(target.path)))
+            : fm().delete_file_message.replace("{{name}}", name);
+        })()}
+        confirmText={fm().delete}
+        isDanger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

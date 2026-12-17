@@ -14,6 +14,7 @@ import { notify } from "../../utils/notifications";
 import { FileEditPanel } from "./FileEditPanel";
 import { BranchComparePanel } from "./BranchComparePanel";
 import vsCodeIcon from "../../assets/vscode.png";
+import { blameFile, type BlameResult } from "../../services/historyService";
 
 /** Item da pasta. `commitLoaded` fica false enquanto o último commit ainda está chegando. */
 export type DirectoryEntry = Omit<FileEntry, "lastCommit"> & {
@@ -133,6 +134,67 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
     if (nonce && isMarkdown()) setMarkdownMode("code");
   }));
 
+  // Autoria por linha (git blame)
+  const BLAME_KEY = "file-viewer-blame";
+  const readBlamePreference = () => {
+    try { return localStorage.getItem(BLAME_KEY) === "1"; } catch { return false; }
+  };
+  const [blameOn, setBlameOn] = createSignal(readBlamePreference());
+  const [blame, setBlame] = createSignal<BlameResult | null>(null);
+  const [blameLoading, setBlameLoading] = createSignal(false);
+  const [blameError, setBlameError] = createSignal<string | null>(null);
+  let blameRequest = 0;
+  let blamedContent = "";
+  let blamedKey = "";
+
+  const canBlame = () => showFileView() && isTextFile() && !props.isEditing && !props.isComparing
+    && !props.fileLoading && !props.fileError && !!props.fileContent && (!isMarkdown() || markdownMode() === "code");
+
+  const toggleBlame = () => {
+    const next = !blameOn();
+    setBlameOn(next);
+    try { localStorage.setItem(BLAME_KEY, next ? "1" : "0"); } catch { /* armazenamento indisponível */ }
+  };
+
+  const loadBlame = async () => {
+    const id = ++blameRequest;
+    setBlameLoading(true);
+    setBlameError(null);
+    try {
+      const result = await blameFile(props.repoPath, props.selectedBranch, !!props.isWorktree, currentPath());
+      if (id === blameRequest) setBlame(result);
+    } catch (error) {
+      if (id !== blameRequest) return;
+      setBlame(null);
+      setBlameError(String(error));
+    } finally {
+      if (id === blameRequest) setBlameLoading(false);
+    }
+  };
+
+  createEffect(on(
+    [blameOn, canBlame, currentPath, () => props.selectedBranch, () => props.isWorktree, () => props.fileContent],
+    ([enabled, allowed, path, branch, worktree, content]) => {
+      if (!enabled || !allowed || !path) {
+        blameRequest++;
+        if (!enabled || !path) { setBlame(null); blamedContent = ""; blamedKey = ""; }
+        setBlameLoading(false);
+        return;
+      }
+      // "Carregar mais" só acrescenta linhas: a autoria do arquivo inteiro já veio.
+      const key = `${worktree ? "wt" : branch}:${path}`;
+      const text = content ?? "";
+      if (key === blamedKey && blame() && blamedContent && text.startsWith(blamedContent)) {
+        blamedContent = text;
+        return;
+      }
+      if (key !== blamedKey) setBlame(null);
+      blamedKey = key;
+      blamedContent = text;
+      void loadBlame();
+    },
+  ));
+
   const getLocalFilePath = () =>
     `${props.repoPath.replace(/[\\/]+$/, "")}/${currentPath().replace(/^[\\/]+/, "")}`;
 
@@ -202,6 +264,18 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                   <i class="fa-regular fa-copy"></i>
                 </button>
               </Show>
+            </Show>
+            <Show when={canBlame() || (blameOn() && showFileView() && isTextFile() && !props.isEditing)}>
+              <button
+                class={toolbarButton}
+                classList={{ "!bg-blue-500/10 !text-blue-600 dark:!text-blue-400": blameOn() }}
+                onClick={toggleBlame}
+                title={blameError() ? `${props.t('blame').error}: ${blameError()}` : props.t('blame').toggle_hint}
+                aria-pressed={blameOn()}
+              >
+                <i class={`fa-solid ${blameLoading() ? "fa-spinner animate-spin" : blameError() && blameOn() ? "fa-circle-exclamation text-amber-500" : "fa-user-clock"}`}></i>
+                <span>{props.t('blame').toggle}</span>
+              </button>
             </Show>
             <Show when={currentPath() && !props.isEditing}>
               <button class={toolbarButton} onClick={() => props.setShowHistory(!props.showHistory)}>
@@ -477,6 +551,8 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                       hasMore={props.hasMoreContent}
                       isLoadingMore={props.isLoadingMore}
                       onLoadMore={props.onLoadMore}
+                      blame={blameOn() && canBlame() ? blame() : null}
+                      onBlameClick={(sha) => props.onSelectCommit(sha)}
                       highlightLine={activeReveal()?.line}
                       highlightPattern={activeReveal()?.pattern ?? null}
                       revealNonce={activeReveal()?.nonce}

@@ -733,3 +733,25 @@ body,
 .code-line-reveal {
   animation: code-line-flash 1.4s ease-out;
 }
+
+/* Prévia de substituição (CodeSearchPanel) */
+.code-search-del {
+  color: inherit;
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, 0.8);
+  background-color: rgba(239, 68, 68, 0.15);
+  border-radius: 3px;
+}
+
+.code-search-ins {
+  text-decoration: none;
+  color: inherit;
+  background-color: rgba(34, 197, 94, 0.22);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
+  border-radius: 3px;
+  margin-left: 1px;
+}
+
+.dark .code-search-ins {
+  background-color: rgba(34, 197, 94, 0.18);
+}

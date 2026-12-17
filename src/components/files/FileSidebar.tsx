@@ -20,6 +20,12 @@ interface FileSidebarProps {
   mode: SidebarMode;
   onModeChange: (mode: SidebarMode) => void;
   searchPanel: JSX.Element;
+  /** Menu de contexto da árvore (path "" = área vazia / raiz). Só é passado na branch atual. */
+  onTreeContextMenu?: (event: MouseEvent, target: { path: string; isFolder: boolean }) => void;
+  /** Atalhos da árvore (Ctrl+C, Ctrl+V, Delete). */
+  onTreeKeyDown?: (event: KeyboardEvent) => void;
+  /** Item com o menu de contexto aberto (fica destacado). */
+  contextPath?: string | null;
   t: any;
 }
 
@@ -114,7 +120,17 @@ export function FileSidebar(props: FileSidebarProps) {
             {props.searchPanel}
           </div>
 
-          <div class="flex-1 overflow-auto" classList={{ hidden: props.mode !== "files" }}>
+          <div
+            class="flex-1 overflow-auto outline-none"
+            classList={{ hidden: props.mode !== "files" }}
+            tabIndex={0}
+            onKeyDown={(event) => props.onTreeKeyDown?.(event)}
+            onContextMenu={(event) => {
+              if (!props.onTreeContextMenu) return;
+              event.preventDefault();
+              props.onTreeContextMenu(event, { path: "", isFolder: true });
+            }}
+          >
             <Show when={props.loading}>
               <div class="flex flex-col gap-2.5 p-3" aria-hidden="true">
                 <For each={[40, 56, 32, 48, 64, 36, 52, 44]}>
@@ -134,7 +150,11 @@ export function FileSidebar(props: FileSidebarProps) {
               defaultOpen={props.searchTerm.length > 1}
               showStatus={!!props.showStatus} 
               selectMode="single"
+              contextPath={props.contextPath}
               onToggle={(path, _selected, isFile) => props.onFileClick(path, isFile)}
+              onContextMenu={props.onTreeContextMenu
+                ? (event, item) => props.onTreeContextMenu!(event, { path: item.path, isFolder: !!item.isFolder })
+                : undefined}
             />        
           </div>
         </div>
