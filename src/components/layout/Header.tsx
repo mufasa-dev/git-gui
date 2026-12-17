@@ -33,6 +33,7 @@ import ShellPickerDialog from "../Terminal/ShellPickerDialog";
 import { createTerminal, loadShells } from "../Terminal/terminalStore";
 import { ShellInfo } from "../../services/terminalService";
 import VulnerabilitiesModal from "../Dashboard/VulnerabilitiesModal";
+import UndoPanel from "../repo/UndoPanel";
 
 type Props = {
     repos: Repo[];
@@ -63,6 +64,7 @@ export default function Header(props: Props) {
     const [shellOptions, setShellOptions] = createSignal<ShellInfo[]>([]);
     const [showShellPicker, setShowShellPicker] = createSignal(false);
     const [showVulnerabilities, setShowVulnerabilities] = createSignal(false);
+    const [showUndo, setShowUndo] = createSignal(false);
     const [modalInfo, setModalInfo] = createSignal<{
       repoPath: string;
       branch: string;
@@ -416,6 +418,12 @@ export default function Header(props: Props) {
                 <img src={branchIcon} class="inline h-6" />
                 <small>{t('git').new_branch}</small>
               </Button>
+              <Button class="top-btn" onClick={() => setShowUndo(true)} disabled={disabledButton()} title={t('undo').button_hint}>
+                <span class="flex h-6 items-center justify-center">
+                  <i class="fa-solid fa-rotate-left text-[20px] text-gray-500 drop-shadow-sm dark:text-gray-300"></i>
+                </span>
+                <small>{t('undo').button}</small>
+              </Button>
             </Show>
 
             {/* 🌟 O seletor de branch customizado integrado ao ecossistema de proteção contra perda de dados */}
@@ -482,6 +490,13 @@ export default function Header(props: Props) {
             shells={shellOptions()}
             onPick={shell => void startTerminal(shell)}
             onClose={() => setShowShellPicker(false)}
+          />
+
+          <UndoPanel
+            open={showUndo()}
+            repoPath={props.active}
+            onClose={() => setShowUndo(false)}
+            onChanged={refreshActiveRepo}
           />
 
           <VulnerabilitiesModal

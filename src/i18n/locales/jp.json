@@ -1504,6 +1504,111 @@
     "invalid_regex": "無効な正規表現",
     "error": "検索できませんでした",
     "scope_worktree": "作業コピー",
-    "scope_worktree_hint": "未コミットの変更と新規ファイルを含みます（.gitignore に従います）"
+    "scope_worktree_hint": "未コミットの変更と新規ファイルを含みます（.gitignore に従います）",
+    "toggle_replace": "置換を表示",
+    "filters": "フィルター",
+    "replace_placeholder": "置換後の文字列",
+    "replace_all": "すべて置換",
+    "replace_in_file": "このファイルで置換",
+    "replace_line": "この行で置換",
+    "replace_worktree_only": "置換は作業コピー（現在のブランチ）でのみ使用できます。",
+    "replace_confirm": "{{files}}の{{results}}を「{{text}}」に置換しますか？すぐに元に戻せます。",
+    "replace_failed": "一部のファイルは変更されませんでした",
+    "replace_nothing": "置換されませんでした。検索後にファイルが変更されています。",
+    "replaced_summary": "{{files}}で{{results}}を置換しました",
+    "occurrence_one": "1 件",
+    "occurrence_other": "{{count}} 件",
+    "undo_replace": "元に戻す",
+    "undo_replace_done": "{{count}} 個のファイルを復元しました。",
+    "undo_replace_skipped": "{{count}} 個のファイルは置換後に変更されたため復元されませんでした。"
+  },
+  "undo": {
+    "button": "元に戻す",
+    "button_hint": "最後の操作を元に戻し、操作履歴を表示します",
+    "title": "元に戻す",
+    "last_action": "最後の操作",
+    "undo": "元に戻す",
+    "nothing": "元に戻す操作はありません。",
+    "blocked_initial": "リポジトリの最初のコミットはここでは元に戻せません。",
+    "blocked_in_progress": "マージ、リベース、またはチェリーピックが進行中です。元に戻す前に完了または中止してください。",
+    "error_changed": "パネルを開いた後にリポジトリが変更されました。最後の操作をもう一度確認してください。",
+    "plan_soft": "コミットを取り消し、変更はステージに戻ります。何も失われません。",
+    "plan_checkout": "ブランチ {{branch}} に戻ります。",
+    "plan_keep": "ブランチは「{{target}}」に戻ります。コミットされていないローカルの変更は残ります。",
+    "plan_rebase": "リベース全体を取り消します。ブランチは「{{target}}」に戻ります。",
+    "steps": "{{count}} ステップ",
+    "pushed_warning": "これはすでにリモートにプッシュされています。元に戻した後の次のプッシュは強制 (force push) が必要です。",
+    "done": "{{action}} を元に戻しました。",
+    "history": "操作履歴",
+    "history_hint": "このリポジトリで HEAD を動かしたすべての操作です。任意の時点に戻ったり、ブランチを作成して失われたコミットを復元したりできます。",
+    "refresh": "更新",
+    "current": "現在",
+    "go_back": "ここに戻る",
+    "go_back_hint": "現在のブランチをこの時点に戻します",
+    "go_back_to": "{{sha}} に戻る",
+    "choose_mode": "この時点以降の変更をどうしますか？",
+    "modes": {
+      "keep": {
+        "title": "安全",
+        "hint": "ブランチを移動し、ローカルの変更は残します"
+      },
+      "soft": {
+        "title": "ステージに残す",
+        "hint": "取り消したコミットはステージ済みの変更になります"
+      },
+      "mixed": {
+        "title": "ファイルに残す",
+        "hint": "取り消したコミットは未ステージの変更になります"
+      },
+      "hard": {
+        "title": "すべて破棄",
+        "hint": "ローカルの変更を削除します。元に戻せません"
+      }
+    },
+    "reset_done": "ブランチを {{sha}} に戻しました。",
+    "create_branch": "ブランチを作成",
+    "create_branch_hint": "この時点にブランチを作成します（失われたコミットを復元）",
+    "branch_name": "ブランチ名",
+    "branch_created": "ブランチ {{branch}} を作成しました。",
+    "kinds": {
+      "commit": "コミット",
+      "amend": "コミットの修正 (amend)",
+      "initial": "最初のコミット",
+      "checkout": "ブランチ切り替え",
+      "reset": "リセット",
+      "merge": "マージ",
+      "pull": "プル",
+      "rebase": "リベース",
+      "cherry-pick": "チェリーピック",
+      "revert": "リバート",
+      "branch": "ブランチ",
+      "other": "操作"
+    }
+  },
+  "blame": {
+    "toggle": "作成者",
+    "toggle_hint": "各行を最後に変更した人を表示 (git blame)",
+    "uncommitted": "未コミット",
+    "uncommitted_hint": "作業コピーで変更された、まだコミットされていない行",
+    "error": "作成者情報を取得できません"
+  },
+  "file_menu": {
+    "title": "ファイル",
+    "copy": "コピー",
+    "paste": "貼り付け",
+    "paste_named": "「{{name}}」を貼り付け",
+    "copy_path": "パスをコピー",
+    "copy_relative_path": "相対パスをコピー",
+    "reveal": "エクスプローラーで表示",
+    "delete": "削除",
+    "delete_title": "ごみ箱に移動しますか？",
+    "delete_file_message": "「{{name}}」をシステムのごみ箱に移動します。ごみ箱から復元できます。",
+    "delete_folder_message": "フォルダー「{{name}}」とその中身（{{count}} ファイル）をシステムのごみ箱に移動します。ごみ箱から復元できます。",
+    "copied": "「{{name}}」をコピーしました。フォルダーを右クリックして「貼り付け」を選んでください。",
+    "pasted_one": "「{{name}}」を貼り付けました。",
+    "pasted_other": "{{count}} 個の項目を貼り付けました。",
+    "deleted": "「{{name}}」をごみ箱に移動しました。",
+    "path_copied": "パスをコピーしました。",
+    "copy_suffix": "コピー"
   }
 }

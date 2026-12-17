@@ -1504,6 +1504,111 @@
     "invalid_regex": "Invalid regular expression",
     "error": "Search failed",
     "scope_worktree": "Working copy",
-    "scope_worktree_hint": "Includes uncommitted changes and new files (respects .gitignore)"
+    "scope_worktree_hint": "Includes uncommitted changes and new files (respects .gitignore)",
+    "toggle_replace": "Toggle replace",
+    "filters": "Filters",
+    "replace_placeholder": "Replace with",
+    "replace_all": "Replace all",
+    "replace_in_file": "Replace in this file",
+    "replace_line": "Replace on this line",
+    "replace_worktree_only": "Replace only works on the working copy (current branch).",
+    "replace_confirm": "Replace {{results}} in {{files}} with “{{text}}”? You can undo it right after.",
+    "replace_failed": "Some files were not changed",
+    "replace_nothing": "Nothing was replaced: the files changed since the search.",
+    "replaced_summary": "Replaced {{results}} in {{files}}",
+    "occurrence_one": "1 occurrence",
+    "occurrence_other": "{{count}} occurrences",
+    "undo_replace": "Undo",
+    "undo_replace_done": "{{count}} file(s) restored.",
+    "undo_replace_skipped": "{{count}} file(s) changed after the replace and were not restored."
+  },
+  "undo": {
+    "button": "Undo",
+    "button_hint": "Undo the last action and see the action history",
+    "title": "Undo",
+    "last_action": "Last action",
+    "undo": "Undo",
+    "nothing": "Nothing to undo.",
+    "blocked_initial": "The repository's first commit can't be undone here.",
+    "blocked_in_progress": "A merge, rebase or cherry-pick is in progress. Finish or abort it before undoing.",
+    "error_changed": "The repository changed since this panel opened. Check the last action again.",
+    "plan_soft": "The commit is undone and its changes go back to the stage. Nothing is lost.",
+    "plan_checkout": "Switches back to branch {{branch}}.",
+    "plan_keep": "The branch goes back to “{{target}}”. Uncommitted local changes are kept.",
+    "plan_rebase": "Undoes the whole rebase: the branch goes back to “{{target}}”.",
+    "steps": "{{count}} steps",
+    "pushed_warning": "This was already pushed. After undoing, your next push will need to be forced (force push).",
+    "done": "{{action}} undone.",
+    "history": "Action history",
+    "history_hint": "Everything that moved HEAD in this repository. Go back to any point, or recover lost commits by creating a branch.",
+    "refresh": "Refresh",
+    "current": "Current",
+    "go_back": "Go back here",
+    "go_back_hint": "Move the current branch back to this point",
+    "go_back_to": "Go back to {{sha}}",
+    "choose_mode": "What should happen to the changes after this point?",
+    "modes": {
+      "keep": {
+        "title": "Safe",
+        "hint": "Moves the branch and keeps your local changes"
+      },
+      "soft": {
+        "title": "Keep staged",
+        "hint": "Undone commits become staged changes"
+      },
+      "mixed": {
+        "title": "Keep in files",
+        "hint": "Undone commits become unstaged changes"
+      },
+      "hard": {
+        "title": "Discard everything",
+        "hint": "Deletes local changes. Can't be undone"
+      }
+    },
+    "reset_done": "Branch moved back to {{sha}}.",
+    "create_branch": "Create branch",
+    "create_branch_hint": "Create a branch here (recovers lost commits)",
+    "branch_name": "Branch name",
+    "branch_created": "Branch {{branch}} created.",
+    "kinds": {
+      "commit": "Commit",
+      "amend": "Amended commit",
+      "initial": "Initial commit",
+      "checkout": "Branch switch",
+      "reset": "Reset",
+      "merge": "Merge",
+      "pull": "Pull",
+      "rebase": "Rebase",
+      "cherry-pick": "Cherry-pick",
+      "revert": "Revert",
+      "branch": "Branch",
+      "other": "Action"
+    }
+  },
+  "blame": {
+    "toggle": "Blame",
+    "toggle_hint": "Show who last changed each line (git blame)",
+    "uncommitted": "Uncommitted",
+    "uncommitted_hint": "Line changed in the working copy, not committed yet",
+    "error": "Blame unavailable"
+  },
+  "file_menu": {
+    "title": "Files",
+    "copy": "Copy",
+    "paste": "Paste",
+    "paste_named": "Paste “{{name}}”",
+    "copy_path": "Copy path",
+    "copy_relative_path": "Copy relative path",
+    "reveal": "Reveal in file explorer",
+    "delete": "Delete",
+    "delete_title": "Move to trash?",
+    "delete_file_message": "“{{name}}” will be moved to the system trash. You can restore it from there.",
+    "delete_folder_message": "The folder “{{name}}” and its contents ({{count}} file(s)) will be moved to the system trash. You can restore it from there.",
+    "copied": "“{{name}}” copied. Right-click a folder and choose Paste.",
+    "pasted_one": "“{{name}}” pasted.",
+    "pasted_other": "{{count}} items pasted.",
+    "deleted": "“{{name}}” moved to trash.",
+    "path_copied": "Path copied.",
+    "copy_suffix": "copy"
   }
 }

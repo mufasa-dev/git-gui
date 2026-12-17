@@ -1504,6 +1504,111 @@
     "invalid_regex": "Espressione regolare non valida",
     "error": "Impossibile eseguire la ricerca",
     "scope_worktree": "Copia locale",
-    "scope_worktree_hint": "Include modifiche non committate e file nuovi (rispetta .gitignore)"
+    "scope_worktree_hint": "Include modifiche non committate e file nuovi (rispetta .gitignore)",
+    "toggle_replace": "Mostra sostituzione",
+    "filters": "Filtri",
+    "replace_placeholder": "Sostituisci con",
+    "replace_all": "Sostituisci tutto",
+    "replace_in_file": "Sostituisci in questo file",
+    "replace_line": "Sostituisci in questa riga",
+    "replace_worktree_only": "La sostituzione funziona solo nella copia locale (branch attuale).",
+    "replace_confirm": "Sostituire {{results}} in {{files}} con “{{text}}”? Puoi annullare subito dopo.",
+    "replace_failed": "Alcuni file non sono stati modificati",
+    "replace_nothing": "Nulla è stato sostituito: i file sono cambiati dopo la ricerca.",
+    "replaced_summary": "{{results}} sostituite in {{files}}",
+    "occurrence_one": "1 occorrenza",
+    "occurrence_other": "{{count}} occorrenze",
+    "undo_replace": "Annulla",
+    "undo_replace_done": "{{count}} file ripristinati.",
+    "undo_replace_skipped": "{{count}} file sono stati modificati dopo la sostituzione e non sono stati ripristinati."
+  },
+  "undo": {
+    "button": "Annulla",
+    "button_hint": "Annulla l'ultima azione e vedi la cronologia delle azioni",
+    "title": "Annulla",
+    "last_action": "Ultima azione",
+    "undo": "Annulla",
+    "nothing": "Niente da annullare.",
+    "blocked_initial": "Il primo commit del repository non può essere annullato qui.",
+    "blocked_in_progress": "C'è un merge, rebase o cherry-pick in corso. Completalo o interrompilo prima di annullare.",
+    "error_changed": "Il repository è cambiato da quando hai aperto il pannello. Ricontrolla l'ultima azione.",
+    "plan_soft": "Il commit viene annullato e le modifiche tornano nello stage. Non si perde nulla.",
+    "plan_checkout": "Torna al branch {{branch}}.",
+    "plan_keep": "Il branch torna a “{{target}}”. Le modifiche locali non committate vengono mantenute.",
+    "plan_rebase": "Annulla l'intero rebase: il branch torna a “{{target}}”.",
+    "steps": "{{count}} passaggi",
+    "pushed_warning": "Questo è già stato inviato al remoto. Dopo l'annullamento, il prossimo push dovrà essere forzato (force push).",
+    "done": "{{action}} annullato.",
+    "history": "Cronologia delle azioni",
+    "history_hint": "Tutto ciò che ha spostato HEAD in questo repository. Puoi tornare a qualsiasi punto o recuperare commit persi creando un branch.",
+    "refresh": "Aggiorna",
+    "current": "Attuale",
+    "go_back": "Torna qui",
+    "go_back_hint": "Riporta il branch attuale a questo punto",
+    "go_back_to": "Torna a {{sha}}",
+    "choose_mode": "Cosa fare con le modifiche successive a questo punto?",
+    "modes": {
+      "keep": {
+        "title": "Sicuro",
+        "hint": "Sposta il branch e mantiene le modifiche locali"
+      },
+      "soft": {
+        "title": "Mantieni nello stage",
+        "hint": "I commit annullati diventano modifiche nello stage"
+      },
+      "mixed": {
+        "title": "Mantieni nei file",
+        "hint": "I commit annullati diventano modifiche fuori dallo stage"
+      },
+      "hard": {
+        "title": "Scarta tutto",
+        "hint": "Elimina le modifiche locali. Non si può annullare"
+      }
+    },
+    "reset_done": "Il branch è tornato a {{sha}}.",
+    "create_branch": "Crea branch",
+    "create_branch_hint": "Crea un branch qui (recupera commit persi)",
+    "branch_name": "Nome del branch",
+    "branch_created": "Branch {{branch}} creato.",
+    "kinds": {
+      "commit": "Commit",
+      "amend": "Commit modificato (amend)",
+      "initial": "Primo commit",
+      "checkout": "Cambio di branch",
+      "reset": "Reset",
+      "merge": "Merge",
+      "pull": "Pull",
+      "rebase": "Rebase",
+      "cherry-pick": "Cherry-pick",
+      "revert": "Revert",
+      "branch": "Branch",
+      "other": "Azione"
+    }
+  },
+  "blame": {
+    "toggle": "Autore",
+    "toggle_hint": "Mostra chi ha modificato per ultimo ogni riga (git blame)",
+    "uncommitted": "Non committato",
+    "uncommitted_hint": "Riga modificata nella copia locale, non ancora committata",
+    "error": "Autore non disponibile"
+  },
+  "file_menu": {
+    "title": "File",
+    "copy": "Copia",
+    "paste": "Incolla",
+    "paste_named": "Incolla “{{name}}”",
+    "copy_path": "Copia percorso",
+    "copy_relative_path": "Copia percorso relativo",
+    "reveal": "Mostra in Esplora file",
+    "delete": "Elimina",
+    "delete_title": "Spostare nel cestino?",
+    "delete_file_message": "“{{name}}” verrà spostato nel cestino di sistema. Potrai recuperarlo da lì.",
+    "delete_folder_message": "La cartella “{{name}}” e il suo contenuto ({{count}} file) verranno spostati nel cestino di sistema. Potrai recuperarli da lì.",
+    "copied": "“{{name}}” copiato. Fai clic destro su una cartella e scegli Incolla.",
+    "pasted_one": "“{{name}}” incollato.",
+    "pasted_other": "{{count}} elementi incollati.",
+    "deleted": "“{{name}}” spostato nel cestino.",
+    "path_copied": "Percorso copiato.",
+    "copy_suffix": "copia"
   }
 }

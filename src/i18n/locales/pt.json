@@ -1504,6 +1504,111 @@
     "invalid_regex": "Expressão regular inválida",
     "error": "Não foi possível pesquisar",
     "scope_worktree": "Cópia local",
-    "scope_worktree_hint": "Inclui alterações ainda não commitadas e arquivos novos (respeita o .gitignore)"
+    "scope_worktree_hint": "Inclui alterações ainda não commitadas e arquivos novos (respeita o .gitignore)",
+    "toggle_replace": "Mostrar substituição",
+    "filters": "Filtros",
+    "replace_placeholder": "Substituir por",
+    "replace_all": "Substituir tudo",
+    "replace_in_file": "Substituir neste arquivo",
+    "replace_line": "Substituir nesta linha",
+    "replace_worktree_only": "Substituir só funciona na cópia local (branch atual).",
+    "replace_confirm": "Substituir {{results}} em {{files}} por “{{text}}”? Dá para desfazer logo em seguida.",
+    "replace_failed": "Alguns arquivos não foram alterados",
+    "replace_nothing": "Nada foi substituído: os arquivos mudaram desde a pesquisa.",
+    "replaced_summary": "{{results}} substituídas em {{files}}",
+    "occurrence_one": "1 ocorrência",
+    "occurrence_other": "{{count}} ocorrências",
+    "undo_replace": "Desfazer",
+    "undo_replace_done": "{{count}} arquivo(s) restaurado(s).",
+    "undo_replace_skipped": "{{count}} arquivo(s) foram alterados depois da substituição e não foram restaurados."
+  },
+  "undo": {
+    "button": "Desfazer",
+    "button_hint": "Desfazer a última ação e ver o histórico de ações",
+    "title": "Desfazer",
+    "last_action": "Última ação",
+    "undo": "Desfazer",
+    "nothing": "Nada para desfazer.",
+    "blocked_initial": "O primeiro commit do repositório não pode ser desfeito por aqui.",
+    "blocked_in_progress": "Há um merge, rebase ou cherry-pick em andamento. Conclua ou aborte antes de desfazer.",
+    "error_changed": "O repositório mudou desde que o painel foi aberto. Confira a última ação de novo.",
+    "plan_soft": "O commit será desfeito e as alterações voltam para o stage. Nada é perdido.",
+    "plan_checkout": "Volta para a branch {{branch}}.",
+    "plan_keep": "A branch volta para “{{target}}”. Alterações locais não commitadas são mantidas.",
+    "plan_rebase": "Desfaz o rebase inteiro: a branch volta para “{{target}}”.",
+    "steps": "{{count}} etapas",
+    "pushed_warning": "Isso já foi enviado ao remoto. Depois de desfazer, o próximo push vai precisar de força (force push).",
+    "done": "{{action}} desfeito.",
+    "history": "Histórico de ações",
+    "history_hint": "Tudo o que mudou o HEAD neste repositório. Dá para voltar a qualquer ponto ou recuperar commits perdidos criando uma branch.",
+    "refresh": "Atualizar",
+    "current": "Atual",
+    "go_back": "Voltar aqui",
+    "go_back_hint": "Voltar a branch atual para este ponto",
+    "go_back_to": "Voltar para {{sha}}",
+    "choose_mode": "O que fazer com as alterações depois deste ponto?",
+    "modes": {
+      "keep": {
+        "title": "Seguro",
+        "hint": "Move a branch e mantém suas alterações locais"
+      },
+      "soft": {
+        "title": "Manter no stage",
+        "hint": "Os commits desfeitos viram alterações no stage"
+      },
+      "mixed": {
+        "title": "Manter nos arquivos",
+        "hint": "Os commits desfeitos viram alterações fora do stage"
+      },
+      "hard": {
+        "title": "Descartar tudo",
+        "hint": "Apaga as alterações locais. Não dá para desfazer"
+      }
+    },
+    "reset_done": "Branch voltou para {{sha}}.",
+    "create_branch": "Criar branch",
+    "create_branch_hint": "Criar uma branch neste ponto (recupera commits perdidos)",
+    "branch_name": "Nome da branch",
+    "branch_created": "Branch {{branch}} criada.",
+    "kinds": {
+      "commit": "Commit",
+      "amend": "Commit corrigido (amend)",
+      "initial": "Primeiro commit",
+      "checkout": "Troca de branch",
+      "reset": "Reset",
+      "merge": "Merge",
+      "pull": "Pull",
+      "rebase": "Rebase",
+      "cherry-pick": "Cherry-pick",
+      "revert": "Revert",
+      "branch": "Branch",
+      "other": "Ação"
+    }
+  },
+  "blame": {
+    "toggle": "Autoria",
+    "toggle_hint": "Mostrar quem alterou cada linha por último (git blame)",
+    "uncommitted": "Não commitado",
+    "uncommitted_hint": "Linha alterada na cópia local, ainda sem commit",
+    "error": "Autoria indisponível"
+  },
+  "file_menu": {
+    "title": "Arquivos",
+    "copy": "Copiar",
+    "paste": "Colar",
+    "paste_named": "Colar “{{name}}”",
+    "copy_path": "Copiar caminho",
+    "copy_relative_path": "Copiar caminho relativo",
+    "reveal": "Mostrar no explorador de arquivos",
+    "delete": "Excluir",
+    "delete_title": "Mover para a lixeira?",
+    "delete_file_message": "“{{name}}” será movido para a lixeira do sistema. Dá para recuperar de lá.",
+    "delete_folder_message": "A pasta “{{name}}” e o que tem dentro ({{count}} arquivo(s)) vão para a lixeira do sistema. Dá para recuperar de lá.",
+    "copied": "“{{name}}” copiado. Clique com o botão direito numa pasta e escolha Colar.",
+    "pasted_one": "“{{name}}” colado.",
+    "pasted_other": "{{count}} itens colados.",
+    "deleted": "“{{name}}” foi para a lixeira.",
+    "path_copied": "Caminho copiado.",
+    "copy_suffix": "Cópia"
   }
 }
