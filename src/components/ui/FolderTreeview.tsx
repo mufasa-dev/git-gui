@@ -19,6 +19,10 @@ export function FolderTreeView(props: {
     onToggleMany?: (paths: string[], selected: boolean) => void;
     onContextMenu?: (e: MouseEvent, item: any) => void;
     onDbClick?: (items: string[]) => void;
+    cutPaths?: string[];
+    renamingPath?: string | null;
+    onRename?: (path: string, newName: string) => void;
+    onRenameCancel?: () => void;
  }) {
   const buildTree = (files: ChangeItem[]) => {
     const root: any = {};
@@ -66,6 +70,8 @@ export function FolderTreeView(props: {
               defaultOpen={props.defaultOpen}
               onToggle={props.onToggle} onToggleMany={props.onToggleMany} onContextMenu={props.onContextMenu}
               onDbClick={props.onDbClick}
+              cutPaths={props.cutPaths} renamingPath={props.renamingPath}
+              onRename={props.onRename} onRenameCancel={props.onRenameCancel}
               showStatus={props.showStatus}
               loopNumber={1}
               sortFn={sortEntries} selectMode={props.selectMode}
@@ -91,9 +97,46 @@ function TreeNode(props: {
     onToggleMany?: (paths: string[], selected: boolean) => void;
     onContextMenu?: (e: MouseEvent, item: any) => void;
     onDbClick?: (items: string[]) => void;
+    cutPaths?: string[];
+    renamingPath?: string | null;
+    onRename?: (path: string, newName: string) => void;
+    onRenameCancel?: () => void;
     sortFn: (entries: [string, any][]) => [string, any][];
   } ) {
   const [open, setOpen] = createSignal(props.defaultOpen ?? true);
+  const isRenaming = () => !!props.renamingPath && props.renamingPath === props.path;
+  const isCut = () => !!props.cutPaths?.some((cut) => props.path === cut || props.path.startsWith(cut + "/"));
+
+  /** Campo de renomear: seleciona o nome sem a extensão (como no VS Code). */
+  const RenameInput = () => {
+    let done = false;
+    const finish = (value: string | null) => {
+      if (done) return;
+      done = true;
+      if (value === null || value === props.name) props.onRenameCancel?.();
+      else props.onRename?.(props.path, value);
+    };
+    return (
+      <input
+        ref={(el) => requestAnimationFrame(() => {
+          el.focus();
+          const dot = props.node.__isFile ? props.name.lastIndexOf(".") : -1;
+          el.setSelectionRange(0, dot > 0 ? dot : props.name.length);
+        })}
+        value={props.name}
+        spellcheck={false}
+        class="ml-1 min-w-0 flex-1 rounded border border-blue-500 bg-white px-1 py-0 text-sm text-gray-900 outline-none ring-2 ring-blue-500/30 dark:bg-gray-900 dark:text-gray-100"
+        onClick={(e) => e.stopPropagation()}
+        onDblClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") finish(e.currentTarget.value);
+          else if (e.key === "Escape") finish(null);
+        }}
+        onBlur={(e) => finish(e.currentTarget.value)}
+      />
+    );
+  };
 
   const toggle = () => {
     if (props.selectMode === "single") {
@@ -177,8 +220,10 @@ function TreeNode(props: {
         classList={{
           "text-blue-500 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400": props.selected.includes(props.path),
           "context-target rounded": !!props.contextPath && props.contextPath === props.path,
+          "opacity-50": isCut(),
         }}
-        onClick={toggle} onDblClick={() => {
+        onClick={() => { if (!isRenaming()) toggle(); }} onDblClick={() => {
+          if (isRenaming()) return;
           if (props.node.__isFile && props.onDbClick) {
             props.onDbClick([props.path]);
           }  else if (props.onDbClick) {
@@ -195,7 +240,9 @@ function TreeNode(props: {
               </span>{" "}
             </Show>
               <FileIcon fileName={props.name} /> 
-              <span class="ml-2">{props.name} {props.showStatus}</span>
+              <Show when={isRenaming()} fallback={<span class="ml-2">{props.name} {props.showStatus}</span>}>
+                <RenameInput />
+              </Show>
               <Show when={props.node.__status === "conflicted"}>
                 <span title="Este arquivo possui conflitos de merge" class="text-red-500">
                   <img src={alertIcon} alt="Conflito" class="w-6 h-6 inline-block ml-2" />
@@ -210,10 +257,13 @@ function TreeNode(props: {
             }}>
               <i class="fa-solid" classList={{ 'fa-caret-down': open(), 'fa-caret-right': !open() }}></i>
             </span>
-            <span title={props.name} class="truncate">
+            <span title={props.name} class="flex min-w-0 items-center truncate">
               {props.name.toLowerCase() === CLAUDE_FOLDER
                 ? <img src={claudeIcon} alt="" class="mr-0.5 inline h-4 w-4 align-[-2px]" />
-                : <i class="fa text-yellow-600" classList={{ 'fa-folder-open': open(), 'fa-folder': !open() }}></i>} {props.name}
+                : <i class="fa text-yellow-600" classList={{ 'fa-folder-open': open(), 'fa-folder': !open() }}></i>}
+              <Show when={isRenaming()} fallback={<>&nbsp;{props.name}</>}>
+                <RenameInput />
+              </Show>
             </span>
           </>
         )}
@@ -235,6 +285,10 @@ function TreeNode(props: {
                 onToggleMany={props.onToggleMany}
                 onContextMenu={props.onContextMenu}
                 onDbClick={props.onDbClick}
+                cutPaths={props.cutPaths}
+                renamingPath={props.renamingPath}
+                onRename={props.onRename}
+                onRenameCancel={props.onRenameCancel}
                 sortFn={props.sortFn}
                 showStatus={props.showStatus}
                 selectMode={props.selectMode}

@@ -22,10 +22,12 @@ interface FileSidebarProps {
   searchPanel: JSX.Element;
   /** Menu de contexto da árvore (path "" = área vazia / raiz). Só é passado na branch atual. */
   onTreeContextMenu?: (event: MouseEvent, target: { path: string; isFolder: boolean }) => void;
-  /** Atalhos da árvore (Ctrl+C, Ctrl+V, Delete). */
   onTreeKeyDown?: (event: KeyboardEvent) => void;
-  /** Item com o menu de contexto aberto (fica destacado). */
   contextPath?: string | null;
+  cutPaths?: string[];
+  renamingPath?: string | null;
+  onRename?: (path: string, newName: string) => void;
+  onRenameCancel?: () => void;
   t: any;
 }
 
@@ -151,6 +153,10 @@ export function FileSidebar(props: FileSidebarProps) {
               showStatus={!!props.showStatus} 
               selectMode="single"
               contextPath={props.contextPath}
+              cutPaths={props.cutPaths}
+              renamingPath={props.renamingPath}
+              onRename={props.onRename}
+              onRenameCancel={props.onRenameCancel}
               onToggle={(path, _selected, isFile) => props.onFileClick(path, isFile)}
               onContextMenu={props.onTreeContextMenu
                 ? (event, item) => props.onTreeContextMenu!(event, { path: item.path, isFolder: !!item.isFolder })

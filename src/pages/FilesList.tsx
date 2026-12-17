@@ -16,12 +16,12 @@ import { FileViewerContainer, type DirectoryEntry, type ReadmeState, type Reveal
 import { UNSUPPORTED_EXTENSIONS, isAudioFile } from "../utils/file";
 import ContextMenu, { type ContextMenuItem } from "../components/ui/ContextMenu";
 import ConfirmModal from "../components/ui/ConfirmModal";
-import { copyWorktreeEntries, deleteWorktreeEntries } from "../services/fileOpsService";
+import { copyWorktreeEntries, deleteWorktreeEntries, moveWorktreeEntries, renameWorktreeEntry } from "../services/fileOpsService";
 import { openFileManager } from "../services/openService";
 import { notify } from "../utils/notifications";
 
-/** Arquivos copiados pelo menu de contexto (fica valendo ao trocar de tela). */
-const [fileClipboard, setFileClipboard] = createSignal<{ repo: string; paths: string[] } | null>(null);
+/** Arquivos copiados/recortados pelo menu de contexto (fica valendo ao trocar de tela). */
+const [fileClipboard, setFileClipboard] = createSignal<{ repo: string; paths: string[]; mode: "copy" | "cut" } | null>(null);
 type TreeTarget = { path: string; isFolder: boolean };
 
 const README_PATTERN = /^readme(\.(md|markdown|mdown|mkd|txt))?$/i;
@@ -473,11 +473,44 @@ export default function FileList(props: {
   const [treeMenu, setTreeMenu] = createSignal<{ x: number; y: number; target: TreeTarget } | null>(null);
   const [pendingDelete, setPendingDelete] = createSignal<TreeTarget | null>(null);
   const [fileOpBusy, setFileOpBusy] = createSignal(false);
+  /** Item com o nome em edição na árvore (F2 / Renomear). */
+  const [renamingPath, setRenamingPath] = createSignal<string | null>(null);
 
   const fm = () => t("file_menu");
   const clipboardPaths = () => {
     const clip = fileClipboard();
     return clip && clip.repo === props.repo.path ? clip.paths : [];
+  };
+  const clipboardMode = () => fileClipboard()?.mode ?? "copy";
+  const cutPaths = () => (clipboardMode() === "cut" ? clipboardPaths() : []);
+  const isInside = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+  /** Mensagens do backend ("exists:<nome>", "invalid_name") em texto da tela. */
+  const fileOpError = (error: unknown) => {
+    const message = String(error);
+    if (message.startsWith("exists:")) return fm().exists.replace("{{name}}", message.slice("exists:".length));
+    if (message === "invalid_name") return fm().invalid_name;
+    return message;
+  };
+
+  /** O item aberto (ou a pasta dele) mudou de lugar/nome: reabre no caminho novo. */
+  const relocateOpen = (oldPath: string, newPath: string) => {
+    const open = currentPath();
+    if (!open || !isInside(open, oldPath)) return;
+    const next = newPath + open.slice(oldPath.length);
+    if (selectedIsDir()) openDirectory(next);
+    else void openFile(next);
+  };
+
+  /** Mexer no arquivo em edição: confirma descartar a edição antes. */
+  const canTouch = (paths: string[]) => {
+    const open = currentPath();
+    const affectsOpen = !!open && paths.some((path) => isInside(open, path));
+    if (!affectsOpen || !isEditing()) return true;
+    if (!confirmLeaveEditor()) return false;
+    setIsEditing(false);
+    setEditorDirty(false);
+    return true;
   };
   const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
   const targetDirOf = (target: TreeTarget) => (target.isFolder ? target.path : parentOf(target.path));
@@ -498,8 +531,14 @@ export default function FileList(props: {
 
   const copyToClipboard = (target: TreeTarget) => {
     if (!target.path) return;
-    setFileClipboard({ repo: props.repo.path, paths: [target.path] });
+    setFileClipboard({ repo: props.repo.path, paths: [target.path], mode: "copy" });
     notify.info(fm().title, fm().copied.replace("{{name}}", nameOf(target.path)));
+  };
+
+  const cutToClipboard = (target: TreeTarget) => {
+    if (!target.path) return;
+    setFileClipboard({ repo: props.repo.path, paths: [target.path], mode: "cut" });
+    notify.info(fm().title, fm().cut_done.replace("{{name}}", nameOf(target.path)));
   };
 
   const pasteInto = async (target: TreeTarget) => {
@@ -512,13 +551,27 @@ export default function FileList(props: {
       for (const source of sources) {
         if (targetDir === source || targetDir.startsWith(`${source}/`)) targetDir = parentOf(source);
       }
+      if (clipboardMode() === "cut") {
+        if (!canTouch(sources)) return;
+        const moved = await moveWorktreeEntries(props.repo.path, sources, targetDir);
+        setFileClipboard(null);
+        const changed = moved.filter((path, index) => path !== sources[index]);
+        if (changed.length) {
+          notify.success(fm().title, changed.length === 1
+            ? fm().moved_one.replace("{{name}}", nameOf(changed[0]))
+            : fm().moved_other.replace("{{count}}", String(changed.length)));
+        }
+        sources.forEach((source, index) => relocateOpen(source, moved[index]));
+        await refreshAfterFileOps();
+        return;
+      }
       const created = await copyWorktreeEntries(props.repo.path, sources, targetDir, fm().copy_suffix);
       notify.success(fm().title, created.length === 1
         ? fm().pasted_one.replace("{{name}}", nameOf(created[0]))
         : fm().pasted_other.replace("{{count}}", String(created.length)));
       await refreshAfterFileOps();
     } catch (error) {
-      notify.error(fm().paste, String(error));
+      notify.error(fm().paste, fileOpError(error));
     } finally {
       setFileOpBusy(false);
     }
@@ -554,6 +607,37 @@ export default function FileList(props: {
     }
   };
 
+  const INVALID_NAME = /[<>:"/\\|?*\u0000-\u001f]/;
+
+  const startRename = (target: TreeTarget) => {
+    if (!target.path || fileOpBusy()) return;
+    setTreeMenu(null);
+    setRenamingPath(target.path);
+  };
+
+  const submitRename = async (path: string, rawName: string) => {
+    setRenamingPath(null);
+    const name = rawName.trim();
+    if (!name || name === nameOf(path)) return;
+    if (INVALID_NAME.test(name) || name === "." || name === ".." || name.endsWith(".")) {
+      notify.error(fm().rename, fm().invalid_name);
+      return;
+    }
+    if (!canTouch([path])) return;
+    setFileOpBusy(true);
+    try {
+      const renamed = await renameWorktreeEntry(props.repo.path, path, name);
+      const clip = fileClipboard();
+      if (clip) setFileClipboard({ ...clip, paths: clip.paths.map((item) => (isInside(item, path) ? renamed + item.slice(path.length) : item)) });
+      relocateOpen(path, renamed);
+      await refreshAfterFileOps();
+    } catch (error) {
+      notify.error(fm().rename, fileOpError(error));
+    } finally {
+      setFileOpBusy(false);
+    }
+  };
+
   const copyPath = async (target: TreeTarget, relative: boolean) => {
     try {
       await navigator.clipboard.writeText(relative ? target.path || "." : absolutePath(target.path));
@@ -568,13 +652,16 @@ export default function FileList(props: {
     const pasteHere = clipboardPaths().length > 0;
     const items: ContextMenuItem[] = [];
     if (!isRoot) {
-      items.push({ label: fm().copy, icon: "fa-regular fa-copy", action: () => copyToClipboard(target) });
+      items.push({ label: fm().cut, icon: "fa-solid fa-scissors", shortcut: "Ctrl+X", action: () => cutToClipboard(target) });
+      items.push({ label: fm().copy, icon: "fa-regular fa-copy", shortcut: "Ctrl+C", action: () => copyToClipboard(target) });
     }
+    const pasteName = pasteHere && clipboardPaths().length === 1 ? nameOf(clipboardPaths()[0]) : "";
     items.push({
-      label: pasteHere && clipboardPaths().length === 1
-        ? fm().paste_named.replace("{{name}}", nameOf(clipboardPaths()[0]))
+      label: pasteName
+        ? (clipboardMode() === "cut" ? fm().move_here_named : fm().paste_named).replace("{{name}}", pasteName)
         : fm().paste,
-      icon: "fa-regular fa-paste",
+      icon: clipboardMode() === "cut" && pasteHere ? "fa-solid fa-file-import" : "fa-regular fa-paste",
+      shortcut: "Ctrl+V",
       disabled: !pasteHere || fileOpBusy(),
       hr: true,
       action: () => void pasteInto(target),
@@ -588,19 +675,29 @@ export default function FileList(props: {
       action: () => void openFileManager(absolutePath(targetDirOf(target))).catch((error) => notify.error(fm().reveal, String(error))),
     });
     if (!isRoot) {
-      items.push({ label: fm().delete, icon: "fa-regular fa-trash-can", danger: true, disabled: fileOpBusy(), action: () => setPendingDelete(target) });
+      items.push({ label: fm().rename, icon: "fa-solid fa-i-cursor", shortcut: "F2", disabled: fileOpBusy(), action: () => startRename(target) });
+      items.push({ label: fm().delete, icon: "fa-regular fa-trash-can", shortcut: "Delete", danger: true, disabled: fileOpBusy(), action: () => setPendingDelete(target) });
     }
     return items;
   };
 
   /** Atalhos com a árvore em foco: Ctrl+C, Ctrl+V e Delete (só na branch atual). */
   const onTreeKeyDown = (event: KeyboardEvent) => {
-    if (!isWorktree()) return;
+    if (!isWorktree() || renamingPath()) return;
+    if ((event.target as HTMLElement).tagName === "INPUT") return;
     const target: TreeTarget = { path: currentPath(), isFolder: selectedIsDir() };
     const ctrl = event.ctrlKey || event.metaKey;
     if (ctrl && event.key.toLowerCase() === "c" && target.path) {
       event.preventDefault();
       copyToClipboard(target);
+    } else if (ctrl && event.key.toLowerCase() === "x" && target.path) {
+      event.preventDefault();
+      cutToClipboard(target);
+    } else if (event.key === "F2" && target.path) {
+      event.preventDefault();
+      startRename(target);
+    } else if (event.key === "Escape" && clipboardMode() === "cut" && clipboardPaths().length) {
+      setFileClipboard(null);
     } else if (ctrl && event.key.toLowerCase() === "v") {
       event.preventDefault();
       void pasteInto(target);
@@ -691,6 +788,10 @@ export default function FileList(props: {
           : undefined}
         onTreeKeyDown={onTreeKeyDown}
         contextPath={treeMenu()?.target.path ?? null}
+        cutPaths={isWorktree() ? cutPaths() : []}
+        renamingPath={isWorktree() ? renamingPath() : null}
+        onRename={(path, name) => void submitRename(path, name)}
+        onRenameCancel={() => setRenamingPath(null)}
         mode={sidebarMode()}
         onModeChange={(mode) => (mode === "search" ? openSearch() : setSidebarMode(mode))}
         searchPanel={

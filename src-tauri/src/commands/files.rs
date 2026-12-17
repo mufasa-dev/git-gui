@@ -164,6 +164,142 @@ pub async fn delete_worktree_entries(repo_path: String, paths: Vec<String>) -> R
     .map_err(|e| e.to_string())?
 }
 
+/// Caracteres que o Windows não aceita em nomes de arquivo.
+const INVALID_NAME_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+
+fn validate_name(name: &str) -> Result<(), String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err("invalid_name".to_string());
+    }
+    if trimmed != name || name.ends_with('.') || name.chars().any(|c| INVALID_NAME_CHARS.contains(&c) || c.is_control()) {
+        return Err("invalid_name".to_string());
+    }
+    if name.eq_ignore_ascii_case(".git") {
+        return Err("invalid_name".to_string());
+    }
+    Ok(())
+}
+
+/// Move com `rename`; se não der (outro disco), copia e apaga a origem.
+fn move_path(source: &Path, destination: &Path) -> Result<(), String> {
+    if fs::rename(source, destination).is_ok() {
+        return Ok(());
+    }
+    copy_recursive(source, destination)?;
+    if source.is_dir() {
+        fs::remove_dir_all(source).map_err(|e| e.to_string())
+    } else {
+        fs::remove_file(source).map_err(|e| e.to_string())
+    }
+}
+
+/// Mesmo arquivo com outra caixa ("a.ts" -> "A.ts") em disco que ignora maiúsculas.
+fn is_same_entry(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Move (recortar + colar) arquivos e pastas para dentro de `target_dir` ("" = raiz).
+/// Falha com "exists:<nome>" se já houver um item com o mesmo nome no destino.
+#[tauri::command]
+pub async fn move_worktree_entries(
+    repo_path: String,
+    sources: Vec<String>,
+    target_dir: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || move_entries_blocking(&repo_path, &sources, &target_dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub fn move_entries_blocking(repo_path: &str, sources: &[String], target_dir: &str) -> Result<Vec<String>, String> {
+    let root = repo_root(repo_path)?;
+    let target = if target_dir.trim_matches(['/', '\\']).is_empty() {
+        root.clone()
+    } else {
+        resolve_existing(&root, target_dir)?
+    };
+    if !target.is_dir() {
+        return Err("O destino não é uma pasta".to_string());
+    }
+    let target_canonical = fs::canonicalize(&target).map_err(|e| e.to_string())?;
+
+    // Valida tudo antes de mover qualquer coisa.
+    let mut plan = Vec::new();
+    for source in sources {
+        let source_path = resolve_existing(&root, source)?;
+        let source_canonical = fs::canonicalize(&source_path).map_err(|e| e.to_string())?;
+        if source_canonical == root {
+            return Err("A raiz do repositório não pode ser movida".to_string());
+        }
+        if source_path.is_dir() && target_canonical.starts_with(&source_canonical) {
+            return Err(format!("Não é possível mover a pasta {source} para dentro dela mesma"));
+        }
+        let name = source_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .ok_or_else(|| format!("Caminho inválido: {source}"))?;
+        let destination = target.join(&name);
+        // Já está nessa pasta: nada a fazer.
+        if source_canonical.parent() == Some(target_canonical.as_path()) {
+            plan.push((source_path, destination, true));
+            continue;
+        }
+        if destination.exists() {
+            return Err(format!("exists:{name}"));
+        }
+        plan.push((source_path, destination, false));
+    }
+
+    let mut moved = Vec::new();
+    for (source, destination, same_place) in plan {
+        if !same_place {
+            move_path(&source, &destination)?;
+        }
+        moved.push(to_relative(&root, &destination));
+    }
+    Ok(moved)
+}
+
+/// Renomeia um arquivo ou pasta (mesma pasta). Retorna o novo caminho relativo.
+/// Erros: "invalid_name" ou "exists:<nome>".
+#[tauri::command]
+pub async fn rename_worktree_entry(repo_path: String, path: String, new_name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || rename_entry_blocking(&repo_path, &path, &new_name))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub fn rename_entry_blocking(repo_path: &str, path: &str, new_name: &str) -> Result<String, String> {
+    validate_name(new_name)?;
+    let root = repo_root(repo_path)?;
+    let source = resolve_existing(&root, path)?;
+    if fs::canonicalize(&source).map_err(|e| e.to_string())? == root {
+        return Err("A raiz do repositório não pode ser renomeada".to_string());
+    }
+    let parent = source.parent().ok_or("Caminho inválido")?.to_path_buf();
+    let destination = parent.join(new_name);
+    if destination == source {
+        return Ok(to_relative(&root, &destination));
+    }
+
+    if destination.exists() {
+        if !is_same_entry(&source, &destination) {
+            return Err(format!("exists:{new_name}"));
+        }
+        // Só mudou maiúscula/minúscula: passa por um nome temporário.
+        let temp = parent.join(format!(".{new_name}.renaming-{}", std::process::id()));
+        fs::rename(&source, &temp).map_err(|e| e.to_string())?;
+        fs::rename(&temp, &destination).map_err(|e| e.to_string())?;
+    } else {
+        fs::rename(&source, &destination).map_err(|e| e.to_string())?;
+    }
+    Ok(to_relative(&root, &destination))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +343,36 @@ mod tests {
         assert!(copy_entries_blocking(&path, &["../x".into()], "", "copy").is_err());
         assert!(copy_entries_blocking(&path, &["src/a.ts".into()], ".git", "copy").is_err());
         assert!(copy_entries_blocking(&path, &["src".into()], "src/sub", "copy").is_err());
+    }
+
+    #[test]
+    fn moves_entries_and_refuses_conflicts() {
+        let repo = temp_repo("move");
+        let path = repo.to_string_lossy().to_string();
+        let moved = move_entries_blocking(&path, &["src/a.ts".into()], "").unwrap();
+        assert_eq!(moved, vec!["a.ts"]);
+        assert!(repo.join("a.ts").exists() && !repo.join("src/a.ts").exists());
+        // mesma pasta: não faz nada
+        assert_eq!(move_entries_blocking(&path, &["a.ts".into()], "").unwrap(), vec!["a.ts"]);
+        fs::write(repo.join("src/a.ts"), "outro").unwrap();
+        assert_eq!(move_entries_blocking(&path, &["a.ts".into()], "src").unwrap_err(), "exists:a.ts");
+        assert!(move_entries_blocking(&path, &["src".into()], "src/sub").is_err());
+        let folder = move_entries_blocking(&path, &["src/sub".into()], "").unwrap();
+        assert_eq!(folder, vec!["sub"]);
+        assert_eq!(fs::read_to_string(repo.join("sub/b.ts")).unwrap(), "b");
+    }
+
+    #[test]
+    fn renames_with_validation() {
+        let repo = temp_repo("rename");
+        let path = repo.to_string_lossy().to_string();
+        assert_eq!(rename_entry_blocking(&path, "src/a.ts", "novo.ts").unwrap(), "src/novo.ts");
+        assert_eq!(rename_entry_blocking(&path, "src/sub", "pasta").unwrap(), "src/pasta");
+        assert_eq!(rename_entry_blocking(&path, "src/novo.ts", "pasta").unwrap_err(), "exists:pasta");
+        for bad in ["", " a", "a/b", "a:b", "x?", "..", ".git", "nome."] {
+            assert_eq!(rename_entry_blocking(&path, "src/novo.ts", bad).unwrap_err(), "invalid_name", "{bad}");
+        }
+        assert_eq!(rename_entry_blocking(&path, "src/novo.ts", "Novo.ts").unwrap(), "src/Novo.ts");
+        assert!(repo.join("src/Novo.ts").exists());
     }
 }

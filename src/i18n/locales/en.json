@@ -1609,6 +1609,14 @@
     "pasted_other": "{{count}} items pasted.",
     "deleted": "“{{name}}” moved to trash.",
     "path_copied": "Path copied.",
-    "copy_suffix": "copy"
+    "copy_suffix": "copy",
+    "cut": "Cut",
+    "cut_done": "“{{name}}” cut. Paste it into a folder to move it (Esc cancels).",
+    "move_here_named": "Move “{{name}}” here",
+    "moved_one": "“{{name}}” moved.",
+    "moved_other": "{{count}} items moved.",
+    "rename": "Rename",
+    "exists": "An item named “{{name}}” already exists there.",
+    "invalid_name": "Invalid name. Don't use < > : \" / \\ | ? * or end it with a dot or space."
   }
 }

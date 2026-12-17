@@ -1609,6 +1609,14 @@
     "pasted_other": "{{count}} elementi incollati.",
     "deleted": "“{{name}}” spostato nel cestino.",
     "path_copied": "Percorso copiato.",
-    "copy_suffix": "copia"
+    "copy_suffix": "copia",
+    "cut": "Taglia",
+    "cut_done": "“{{name}}” tagliato. Incollalo in una cartella per spostarlo (Esc annulla).",
+    "move_here_named": "Sposta “{{name}}” qui",
+    "moved_one": "“{{name}}” spostato.",
+    "moved_other": "{{count}} elementi spostati.",
+    "rename": "Rinomina",
+    "exists": "Esiste già un elemento chiamato “{{name}}” in questa posizione.",
+    "invalid_name": "Nome non valido. Non usare < > : \" / \\ | ? * e non terminare con un punto o uno spazio."
   }
 }

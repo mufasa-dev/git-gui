@@ -12,3 +12,11 @@ export async function copyWorktreeEntries(repoPath: string, sources: string[], t
 export async function deleteWorktreeEntries(repoPath: string, paths: string[]): Promise<void> {
   await invoke("delete_worktree_entries", { repoPath, paths });
 }
+
+export async function moveWorktreeEntries(repoPath: string, sources: string[], targetDir: string): Promise<string[]> {
+  return await invoke<string[]>("move_worktree_entries", { repoPath, sources, targetDir });
+}
+
+export async function renameWorktreeEntry(repoPath: string, path: string, newName: string): Promise<string> {
+  return await invoke<string>("rename_worktree_entry", { repoPath, path, newName });
+}

@@ -208,6 +208,8 @@ fn main() {
             commands::blame::blame_file,
             commands::files::copy_worktree_entries,
             commands::files::delete_worktree_entries,
+            commands::files::move_worktree_entries,
+            commands::files::rename_worktree_entry,
             commands::branch::list_branch_files_with_size,
             commands::branch::get_branch_file_content,
             commands::branch::get_branch_file_page,

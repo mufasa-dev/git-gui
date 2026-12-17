@@ -1609,6 +1609,14 @@
     "pasted_other": "{{count}} 個の項目を貼り付けました。",
     "deleted": "「{{name}}」をごみ箱に移動しました。",
     "path_copied": "パスをコピーしました。",
-    "copy_suffix": "コピー"
+    "copy_suffix": "コピー",
+    "cut": "切り取り",
+    "cut_done": "「{{name}}」を切り取りました。フォルダーに貼り付けると移動します（Esc でキャンセル）。",
+    "move_here_named": "「{{name}}」をここに移動",
+    "moved_one": "「{{name}}」を移動しました。",
+    "moved_other": "{{count}} 個の項目を移動しました。",
+    "rename": "名前の変更",
+    "exists": "この場所には「{{name}}」という名前の項目が既にあります。",
+    "invalid_name": "無効な名前です。< > : \" / \\ | ? * は使えず、末尾をピリオドや空白にすることもできません。"
   }
 }

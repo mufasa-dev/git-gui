@@ -1609,6 +1609,14 @@
     "pasted_other": "{{count}} itens colados.",
     "deleted": "“{{name}}” foi para a lixeira.",
     "path_copied": "Caminho copiado.",
-    "copy_suffix": "Cópia"
+    "copy_suffix": "Cópia",
+    "cut": "Recortar",
+    "cut_done": "“{{name}}” recortado. Cole numa pasta para mover (Esc cancela).",
+    "move_here_named": "Mover “{{name}}” para cá",
+    "moved_one": "“{{name}}” movido.",
+    "moved_other": "{{count}} itens movidos.",
+    "rename": "Renomear",
+    "exists": "Já existe um item chamado “{{name}}” nesse lugar.",
+    "invalid_name": "Nome inválido. Não use < > : \" / \\ | ? * nem termine com ponto ou espaço."
   }
 }

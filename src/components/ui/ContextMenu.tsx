@@ -7,6 +7,7 @@ export type ContextMenuItem = {
   icon?: string;
   danger?: boolean;
   disabled?: boolean;
+  shortcut?: string;
   action: () => void;
 };
 
@@ -104,6 +105,9 @@ export default function ContextMenu(props: ContextMenuProps) {
                     <i class={`${item.icon} mr-2.5 w-4 shrink-0 text-center text-[13px] opacity-75`}></i>
                   </Show>
                   {item.label}
+                  <Show when={item.shortcut}>
+                    <span class="ml-auto pl-6 text-[11px] tracking-wide text-gray-400 dark:text-gray-400">{item.shortcut}</span>
+                  </Show>
                 </button>
                 {item.hr && <hr class="my-1 border-gray-300 dark:border-gray-600" />}
               </li>
