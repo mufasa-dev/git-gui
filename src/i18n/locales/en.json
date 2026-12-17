@@ -1617,6 +1617,8 @@
     "moved_other": "{{count}} items moved.",
     "rename": "Rename",
     "exists": "An item named “{{name}}” already exists there.",
-    "invalid_name": "Invalid name. Don't use < > : \" / \\ | ? * or end it with a dot or space."
+    "invalid_name": "Invalid name. Don't use < > : \" / \\ | ? * or end it with a dot or space.",
+    "path_full": "Full path",
+    "path_relative": "Relative path"
   }
 }

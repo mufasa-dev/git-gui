@@ -666,8 +666,14 @@ export default function FileList(props: {
       hr: true,
       action: () => void pasteInto(target),
     });
-    items.push({ label: fm().copy_path, icon: "fa-solid fa-link", action: () => void copyPath(target, false) });
-    if (!isRoot) items.push({ label: fm().copy_relative_path, icon: "fa-solid fa-route", action: () => void copyPath(target, true) });
+    items.push({
+      label: fm().copy_path,
+      icon: "fa-solid fa-link",
+      children: [
+        { label: fm().path_full, icon: "fa-solid fa-hard-drive", action: () => void copyPath(target, false) },
+        { label: fm().path_relative, icon: "fa-solid fa-route", disabled: isRoot, action: () => void copyPath(target, true) },
+      ],
+    });
     items.push({
       label: fm().reveal,
       icon: "fa-regular fa-folder-open",

@@ -1617,6 +1617,8 @@
     "moved_other": "{{count}} elementi spostati.",
     "rename": "Rinomina",
     "exists": "Esiste già un elemento chiamato “{{name}}” in questa posizione.",
-    "invalid_name": "Nome non valido. Non usare < > : \" / \\ | ? * e non terminare con un punto o uno spazio."
+    "invalid_name": "Nome non valido. Non usare < > : \" / \\ | ? * e non terminare con un punto o uno spazio.",
+    "path_full": "Percorso completo",
+    "path_relative": "Percorso relativo"
   }
 }
