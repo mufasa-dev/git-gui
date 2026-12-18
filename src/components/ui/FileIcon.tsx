@@ -20,6 +20,7 @@ import pdfIcon from "../../assets/pdf.png";
 import svgIcon from "../../assets/svg.png";
 import jsIcon from "../../assets/js.png";
 import tsIcon from "../../assets/ts.png";
+import tsTestIcon from "../../assets/ts_test.png";
 import nodeIcon from "../../assets/node-js.png";
 import njkIcon from "../../assets/njk.png";
 import reactIcon from "../../assets/react.png";
@@ -133,6 +134,8 @@ export default function FileIcon(props: FileIconProps) {
     if (name.includes('package-lock.json')) return packageIcon;
     if (name === 'cargo.toml' || name === 'cargo.lock' || name === 'rust-toolchain' || name === 'rust-toolchain.toml') return rustIcon;
     if (name === 'cachedir.tag' || name === '.cargo-lock' || name === '.rustc_info.json') return configIcon;
+
+    if (name.endsWith('.spec.ts') || name.endsWith('.test.ts')) return tsTestIcon;
 
     // Ícones de teste
     if (name === 'jasmine') return jasmineIcon;
