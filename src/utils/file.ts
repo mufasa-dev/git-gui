@@ -265,6 +265,7 @@ export const TAG_MAPPING: Record<string, string> = {
   assts: "assets",
   asets: "assets",
   asset: "assets",
+  asssets: "assets",
   static: "assets",
   // Features
   feature: "feat",
