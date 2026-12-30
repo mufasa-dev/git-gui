@@ -529,7 +529,8 @@
     "select_file_branch": "Select a file in branch",
     "preview_unavailable": "Preview unavailable",
     "preview_limited": "This file is too large for a safe preview. Open it in VS Code to view the complete content.",
-    "cannot_see_ext": "Files of type {{ext}} cannot be displayed."
+    "cannot_see_ext": "Files of type {{ext}} cannot be displayed.",
+    "open_default_app": "Open in default app"
   },
   "test": {
     "test": "Test",

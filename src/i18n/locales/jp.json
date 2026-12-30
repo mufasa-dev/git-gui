@@ -529,7 +529,8 @@
     "select_file_branch": "ブランチ内のファイルを選択してください",
     "preview_unavailable": "プレビューは利用できません",
     "preview_limited": "このファイルは安全にプレビューできないほど大きいため、完全な内容は VS Code で開いてください。",
-    "cannot_see_ext": "{{ext}} 形式のファイルは表示できません。"
+    "cannot_see_ext": "{{ext}} 形式のファイルは表示できません。",
+    "open_default_app": "既定のアプリで開く"
   },
   "test": {
     "test": "テスト",

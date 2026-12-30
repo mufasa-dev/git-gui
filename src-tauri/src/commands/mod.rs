@@ -1,6 +1,7 @@
 pub mod branch;
 pub mod commit;
 pub mod dashboard;
+pub mod default_app;
 pub mod git_config;
 pub mod image;
 pub mod integrated_terminal;

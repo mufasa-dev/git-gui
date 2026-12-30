@@ -484,6 +484,23 @@ export function isUnsupportedPreviewFile(filename: string): boolean {
   const normalized = filename.toLowerCase();
   return UNSUPPORTED_EXTENSIONS.some(extension => normalized.endsWith(extension));
 }
+
+/**
+ * Programas, scripts e bibliotecas: não são abertos no aplicativo padrão, porque abrir
+ * seria executar. O backend (`default_app.rs`) tem a mesma lista e é quem garante.
+ */
+const NOT_OPENABLE_EXTENSIONS = [
+  'exe', 'msi', 'msix', 'appx', 'com', 'scr', 'pif', 'cpl', 'msc', 'bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'js',
+  'jse', 'wsf', 'wsh', 'hta', 'reg', 'lnk', 'url', 'inf', 'chm', 'jar', 'jnlp', 'sh', 'bash', 'zsh', 'run', 'bin',
+  'appimage', 'desktop', 'deb', 'rpm', 'flatpakref', 'app', 'command', 'pkg', 'dmg', 'apk', 'py', 'pyw', 'pl', 'rb', 'dll', 'so',
+  'dylib', 'o', 'a', 'lib', 'pdb', 'class', 'pyc', 'wasm',
+];
+
+export function canOpenInDefaultApp(filename: string): boolean {
+  const name = filename.split(/[\\/]/).pop() ?? '';
+  return name.lastIndexOf('.') > 0 && !NOT_OPENABLE_EXTENSIONS.includes(getExtension(name));
+}
+
 /** Extensões de áudio que o player embutido consegue reproduzir. */
 export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'weba'];
 

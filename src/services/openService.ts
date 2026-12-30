@@ -20,6 +20,11 @@ export async function openVsCodeDiff(repoPath: string, filePath: string): Promis
   await invoke("open_vscode_git_diff", { repoPath, filePath });
 }
 
+/** Abre um arquivo do repositório no programa padrão do sistema (leitor de PDF, Word, player...). */
+export async function openInDefaultApp(repoPath: string, file: string): Promise<void> {
+  await invoke("open_in_default_app", { repoPath, file });
+}
+
 export async function openBash(path: string): Promise<string[]> {
   return await invoke("open_git_bash", { path });
 }

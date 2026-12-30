@@ -5,11 +5,11 @@ import { getGravatarUrl } from "../../services/gravatarService";
 import CommitMessage from "../ui/CommitMessage";
 import { formatRelativeDate } from "../../utils/date";
 import FileIcon, { CLAUDE_FOLDER, claudeIcon } from "../ui/FileIcon";
-import { formatSize } from "../../utils/file";
+import { canOpenInDefaultApp, formatSize } from "../../utils/file";
 import CodePreviewer from "../ui/CodePreviewer";
 import AudioPlayer from "../ui/AudioPlayer";
 import MarkdownViewer from "../ui/MarkdownViewer";
-import { openVsCode } from "../../services/openService";
+import { openInDefaultApp, openVsCode } from "../../services/openService";
 import { notify } from "../../utils/notifications";
 import { FileEditPanel } from "./FileEditPanel";
 import { BranchComparePanel } from "./BranchComparePanel";
@@ -198,6 +198,18 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
   const getLocalFilePath = () =>
     `${props.repoPath.replace(/[\\/]+$/, "")}/${currentPath().replace(/^[\\/]+/, "")}`;
 
+  // Binários (PDF, Word, vídeo, áudio, imagem) abrem no programa do sistema. O arquivo
+  // aberto é o do disco, então só vale para a branch atual.
+  const useDefaultApp = () => props.isCurrentBranch && (props.isBinary || props.isAudio || props.isImage) && canOpenInDefaultApp(currentPath());
+
+  const handleOpenDefaultApp = async () => {
+    try {
+      await openInDefaultApp(props.repoPath, currentPath());
+    } catch (error) {
+      notify.error(props.t('error').error, String(error));
+    }
+  };
+
   const handleOpenInVsCode = async () => {
     try {
       await openVsCode(getLocalFilePath());
@@ -256,9 +268,15 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
               </button>
             </Show>
             <Show when={showFileView() && !props.isEditing}>
-              <button class={toolbarButton} title={props.t('file').open_in_vscode} aria-label={props.t('file').open_in_vscode} onClick={handleOpenInVsCode}>
-                <img src={vsCodeIcon} class="h-4 w-4" alt="VS Code" />
-              </button>
+              <Show when={useDefaultApp()} fallback={
+                <button class={toolbarButton} title={props.t('file').open_in_vscode} aria-label={props.t('file').open_in_vscode} onClick={handleOpenInVsCode}>
+                  <img src={vsCodeIcon} class="h-4 w-4" alt="VS Code" />
+                </button>
+              }>
+                <button class={toolbarButton} title={props.t('file').open_default_app} aria-label={props.t('file').open_default_app} onClick={handleOpenDefaultApp}>
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </button>
+              </Show>
               <Show when={isTextFile() && props.fileContent}>
                 <button class={toolbarButton} title={props.t('file').copy_code} aria-label={props.t('file').copy_code} onClick={handleCopyCode}>
                   <i class="fa-regular fa-copy"></i>
@@ -510,6 +528,12 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                             : props.t('file').cannot_see_ext.replace('{{ext}}', currentPath().split('.').pop()?.toUpperCase() || '')}
                         </p>
                       </div>
+                      <Show when={useDefaultApp()}>
+                        <button class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-500" onClick={handleOpenDefaultApp}>
+                          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                          {props.t('file').open_default_app}
+                        </button>
+                      </Show>
                     </div>
                   </Match>
                   <Match when={props.isImage}>

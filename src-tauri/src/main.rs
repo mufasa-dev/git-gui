@@ -285,6 +285,7 @@ fn main() {
             commands::vs_code::open_vscode,
             commands::vs_code::open_vscode_diff,
             commands::vs_code::open_vscode_git_diff,
+            commands::default_app::open_in_default_app,
             commands::image::load_image_base64,
             commands::image::load_git_image_base64,
             commands::merge::merge_branch,

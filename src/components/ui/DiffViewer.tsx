@@ -9,12 +9,12 @@ import { readWorktreeFile, saveWorktreeFile } from "../../services/gitService";
 import vsCodeIcon from "../../assets/vscode.png";
 import forkIcon from "../../assets/fork.png";
 import alertIcon from "../../assets/alert.png";
-import { openVsCodeDiff } from "../../services/openService";
+import { openInDefaultApp, openVsCodeDiff } from "../../services/openService";
 import { highlightCode } from "../../utils/highlight";
 import { markMatchesInElement, markRangeInElement } from "../../utils/codeSearch";
 import { buildSplitRows, DiffLine, ignoreWhitespaceChanges, markIntralineChanges, parseDiff } from "../../utils/diffLines";
 import { diffLayout, ignoreWhitespace, setDiffLayout, setIgnoreWhitespace } from "../../services/diffPreferences";
-import { formatSize, isAudioFile } from "../../utils/file";
+import { canOpenInDefaultApp, formatSize, isAudioFile } from "../../utils/file";
 import { useApp } from "../../context/AppContext";
 
 type Props = {
@@ -283,6 +283,17 @@ export default function DiffViewer(props: Props) {
   const canResolveConflict = createMemo(() => hasConflict() && !props.isStaged &&
     !previewUnavailable() && Boolean(props.diff.newFile));
 
+  // PDF, Word, vídeo...: o VS Code também não mostra. Precisa do arquivo no disco.
+  const useDefaultApp = () => isBinary() && Boolean(props.path) && props.status !== "deleted" && canOpenInDefaultApp(props.file);
+
+  const handleOpenDefaultApp = async () => {
+    try {
+      await openInDefaultApp(props.path, props.file);
+    } catch (error) {
+      notify.error(t('error').error, String(error));
+    }
+  };
+
   const handleOpenVsCode = async () => {
     try {
       await openVsCodeDiff(props.path, props.file);
@@ -489,13 +500,23 @@ export default function DiffViewer(props: Props) {
             <Show when={props.diff.size !== undefined}>
               <p class="text-xs text-gray-500 mb-5">{t('file').size}: {formatSize(props.diff.size || 0)}</p>
             </Show>
-            <button
-              class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white"
-              onClick={handleOpenVsCode}
-            >
-              <img src={vsCodeIcon} class="h-5" />
-              {t('repository').vs_code}
-            </button>
+            <Show when={useDefaultApp()} fallback={
+              <button
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white"
+                onClick={handleOpenVsCode}
+              >
+                <img src={vsCodeIcon} class="h-5" />
+                {t('repository').vs_code}
+              </button>
+            }>
+              <button
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white"
+                onClick={handleOpenDefaultApp}
+              >
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                {t('file').open_default_app}
+              </button>
+            </Show>
           </div>
         </div>
       </Show>

@@ -529,7 +529,8 @@
     "select_file_branch": "Selecione um arquivo na branch",
     "preview_unavailable": "Visualização indisponível",
     "preview_limited": "Este arquivo é grande demais para a visualização segura. Abra-o no VS Code para ver o conteúdo completo.",
-    "cannot_see_ext": "Arquivos do tipo {{ext}} não podem ser exibidos."
+    "cannot_see_ext": "Arquivos do tipo {{ext}} não podem ser exibidos.",
+    "open_default_app": "Abrir no aplicativo padrão"
   },
   "test": {
     "test": "Teste",

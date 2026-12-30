@@ -7,7 +7,8 @@ import DiffScrollArea from "../ui/DiffScrollArea";
 import vsCodeIcon from "../../assets/vscode.png";
 import { Diff } from "../../models/Diff.model";
 import { readWorktreeFile, saveWorktreeFile } from "../../services/gitService";
-import { openVsCode } from "../../services/openService";
+import { canOpenInDefaultApp } from "../../utils/file";
+import { openInDefaultApp, openVsCode } from "../../services/openService";
 import { notify } from "../../utils/notifications";
 import { useApp } from "../../context/AppContext";
 
@@ -408,6 +409,17 @@ export default function LocalChangeEditor(props: Props) {
   });
   const backToChanges = () => askDiscard(() => { resetEditor(); void startEdit(); });
 
+  // Binários (PDF, Word, vídeo, áudio...) abrem no programa do sistema, não no VS Code.
+  const useDefaultApp = () => Boolean(props.diff.isBinary) && props.status !== "deleted" && canOpenInDefaultApp(props.file);
+
+  const openDefaultApp = async () => {
+    try {
+      await openInDefaultApp(props.repoPath, props.file);
+    } catch (error) {
+      notify.error(t("error").error, String(error));
+    }
+  };
+
   const openInVsCode = async () => {
     try {
       const separator = props.repoPath.includes("\\") ? "\\" : "/";
@@ -497,10 +509,17 @@ export default function LocalChangeEditor(props: Props) {
               </button>
             </Show>
 
-            <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
-              onClick={openInVsCode} title={tr().open_vscode} aria-label={tr().open_vscode}>
-              <img src={vsCodeIcon} class="h-4 w-4" alt="VS Code" />
-            </button>
+            <Show when={useDefaultApp()} fallback={
+              <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+                onClick={openInVsCode} title={tr().open_vscode} aria-label={tr().open_vscode}>
+                <img src={vsCodeIcon} class="h-4 w-4" alt="VS Code" />
+              </button>
+            }>
+              <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                onClick={openDefaultApp} title={t("file").open_default_app} aria-label={t("file").open_default_app}>
+                <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+              </button>
+            </Show>
           </div>
         </div>
       </Show>

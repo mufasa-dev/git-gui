@@ -529,7 +529,8 @@
     "select_file_branch": "Seleziona un file nel branch",
     "preview_unavailable": "Anteprima non disponibile",
     "preview_limited": "Questo file è troppo grande per un'anteprima sicura. Aprilo in VS Code per visualizzarne il contenuto completo.",
-    "cannot_see_ext": "I file di tipo {{ext}} non possono essere visualizzati."
+    "cannot_see_ext": "I file di tipo {{ext}} non possono essere visualizzati.",
+    "open_default_app": "Apri nell'app predefinita"
   },
   "test": {
     "test": "Test",
