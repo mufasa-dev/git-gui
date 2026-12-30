@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSignal, For, on, Show } from "solid-js";
 import { Diff } from "../../models/Diff.model";
 import { loadGitMedia, loadMedia } from "../../services/imageService";
 import AudioPlayer, { AudioMeta, formatTime } from "./AudioPlayer";
@@ -11,7 +11,9 @@ import forkIcon from "../../assets/fork.png";
 import alertIcon from "../../assets/alert.png";
 import { openVsCodeDiff } from "../../services/openService";
 import { highlightCode } from "../../utils/highlight";
-import { markMatchesInElement } from "../../utils/codeSearch";
+import { markMatchesInElement, markRangeInElement } from "../../utils/codeSearch";
+import { buildSplitRows, DiffLine, ignoreWhitespaceChanges, markIntralineChanges, parseDiff } from "../../utils/diffLines";
+import { diffLayout, ignoreWhitespace, setDiffLayout, setIgnoreWhitespace } from "../../services/diffPreferences";
 import { formatSize, isAudioFile } from "../../utils/file";
 import { useApp } from "../../context/AppContext";
 
@@ -34,14 +36,6 @@ type Props = {
   loadingMore?: boolean;
   /** Texto a grifar nas linhas do diff (ex.: o da busca no histórico). */
   markPattern?: RegExp | null;
-};
-
-type DiffLine = {
-  type: "add" | "del" | "ctx" | "hunk";
-  oldLine?: number;
-  newLine?: number;
-  content: string;
-  hunkIndex?: number;
 };
 
 export function buildHunkPatch(diff: string, index: number): string | null {
@@ -68,58 +62,47 @@ function splitPatch(diff: string): { header: string[]; hunks: string[][] } {
   return { header, hunks };
 }
 
-function parseDiff(diff: string): DiffLine[] {
-  if (!diff) return [];
-  
-  const lines = diff.split("\n");
-  const result: DiffLine[] = [];
+const LINE_COLORS: Record<DiffLine["type"], string> = {
+  add: "bg-green-100 dark:bg-green-900/30 text-green-900 dark:text-green-200",
+  del: "bg-red-100 dark:bg-red-900/30 text-red-900 dark:text-red-200",
+  hunk: "bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-300 font-bold opacity-80",
+  ctx: "hover:bg-gray-50 dark:hover:bg-white/5",
+};
 
-  let oldLine = 0;
-  let newLine = 0;
-  let hunkIndex = -1;
+function LineNumber(props: { value?: number }) {
+  return (
+    <div class="w-12 min-w-[48px] text-right px-2 text-gray-400 select-none border-r border-gray-300 dark:border-gray-700 text-[11px] flex items-center justify-end bg-gray-50/50 dark:bg-slate-900/20">
+      {props.value}
+    </div>
+  );
+}
 
-  for (const line of lines) {
-    if (line.includes("No newline at end of file")) {
-      continue;
-    }
-    
-    if (
-      line.startsWith("diff --git") || 
-      line.startsWith("index ") || 
-      line.startsWith("new file mode") ||
-      line.startsWith("--- ") || 
-      line.startsWith("+++ ")
-    ) {
-      continue;
-    }
-
-    if (line.startsWith("@@")) {
-      const match = /@@ -(\d+),?\d* \+(\d+),?\d* @@/.exec(line);
-      if (match) {
-        oldLine = parseInt(match[1], 10);
-        newLine = parseInt(match[2], 10);
-      }
-      hunkIndex++;
-      result.push({ type: "hunk", content: line, hunkIndex });
-      continue;
-    }
-
-    const cleanContent = line.slice(1);
-
-    if (line.startsWith("+")) {
-      result.push({ type: "add", newLine: newLine++, content: cleanContent, hunkIndex });
-    } else if (line.startsWith("-")) {
-      result.push({ type: "del", oldLine: oldLine++, content: cleanContent, hunkIndex });
-    } else {
-      result.push({ type: "ctx", oldLine: oldLine++, newLine: newLine++, content: cleanContent, hunkIndex });
-    }
-  }
-
-  return result;
+/** Código da linha com syntax highlight, o trecho que mudou e o texto pesquisado. */
+function LineCode(props: { line: DiffLine; file: string; markPattern?: RegExp | null; class: string }) {
+  const paint = (element: HTMLElement) => createRenderEffect(() => {
+    const { line, markPattern } = props;
+    element.innerHTML = highlightCode(line.content, props.file);
+    // Uma <div> vazia some da cópia; a quebra mantém a linha em branco.
+    if (!element.textContent) element.innerHTML = "<br>";
+    if (line.type === "hunk") return;
+    if (line.changed) markRangeInElement(element, line.changed, line.type === "add" ? "diff-word-add" : "diff-word-del");
+    if (markPattern) markMatchesInElement(element, markPattern, "code-search-mark");
+  });
+  return <div class={`select-text font-mono leading-6 ${props.class}`} ref={paint} />;
 }
 
 export default function DiffViewer(props: Props) {
-  const diffLines = createMemo(() => parseDiff(props.diff.diff));
+  const patchParts = createMemo(() => splitPatch(props.diff.diff));
+  const parsedLines = createMemo(() => parseDiff(props.diff.diff));
+  // Só muda o que aparece na tela: preparar/desfazer trecho usa sempre o diff original.
+  const visibleDiff = createMemo(() => ignoreWhitespace()
+    ? ignoreWhitespaceChanges(parsedLines(), props.diff.hasMore ? patchParts().hunks.length - 1 : undefined)
+    : { lines: parsedLines(), hiddenHunks: 0 });
+  const diffLines = createMemo(() => markIntralineChanges(visibleDiff().lines));
+  const splitRows = createMemo(() => diffLayout() === "split" ? buildSplitRows(diffLines()) : []);
+  const onlyWhitespace = () => diffLines().length === 0 && parsedLines().length > 0;
+  // Lado em que a seleção começou: o texto do outro lado não entra na cópia.
+  const [selectSide, setSelectSide] = createSignal<"old" | "new">();
   const [showMergeResolver, setShowMergeResolver] = createSignal(false);
   // Arquivo que estava selecionado quando o resolvedor abriu: carregar, salvar e
   // preparar usam sempre ele, mesmo que a seleção mude com o modal aberto.
@@ -131,7 +114,6 @@ export default function DiffViewer(props: Props) {
   const [showEolDiff, setShowEolDiff] = createSignal(false);
   const [hunkBusy, setHunkBusy] = createSignal(false);
   const [eolBusy, setEolBusy] = createSignal(false);
-  const patchParts = createMemo(() => splitPatch(props.diff.diff));
   const eolOnly = () => Boolean(props.diff.lineEndingOnly) && !showEolDiff();
   const canUseHunks = () => Boolean(props.hunkAction && props.onHunkAction)
     && patchParts().header.some(line => line.startsWith("--- "));
@@ -171,7 +153,8 @@ export default function DiffViewer(props: Props) {
 
   const isBinary = createMemo(() => {
     const d = props.diff.diff || "";
-    return Boolean(props.diff.isBinary) || d.includes("Binary files") || d.includes("GIT binary patch");
+    // No começo da linha é aviso do git; com prefixo ("+", "-", " ") é conteúdo do arquivo.
+    return Boolean(props.diff.isBinary) || /^(Binary files .* differ|GIT binary patch)$/m.test(d);
   });
 
   const previewUnavailable = createMemo(() => Boolean(props.file) && (
@@ -293,12 +276,9 @@ export default function DiffViewer(props: Props) {
   const formatDelta = (delta: number) =>
     `${delta >= 0 ? "+" : "−"}${formatTime(Math.abs(delta))}`;
 
-  const hasConflict = createMemo(() => {
-    const diff = props.diff.diff || "";
-    return Boolean(props.diff.hasConflict) || (
-      diff.includes("<<<<<<<") && diff.includes("=======") && diff.includes(">>>>>>>")
-    );
-  });
+  // Quem decide é o backend, que olha o arquivo inteiro. Procurar os marcadores no texto
+  // do diff bloqueava qualquer código que só cita "<<<<<<<".
+  const hasConflict = () => Boolean(props.diff.hasConflict);
 
   const canResolveConflict = createMemo(() => hasConflict() && !props.isStaged &&
     !previewUnavailable() && Boolean(props.diff.newFile));
@@ -330,6 +310,87 @@ export default function DiffViewer(props: Props) {
     }
   }
 
+  const hunkIndexOf = (line?: DiffLine) =>
+    line?.hunkIndex !== undefined && line.hunkIndex >= 0 ? line.hunkIndex : undefined;
+
+  const hunkButtonTitle = (line: DiffLine) => {
+    if (isIncompleteHunk(line.hunkIndex)) return t('diff').hunk_incomplete;
+    return ignoreWhitespace() ? t('diff').hunk_includes_whitespace : undefined;
+  };
+
+  const HunkButton = (cell: { line: DiffLine }) => (
+    <Show when={canUseHunks()}>
+      <div class="sticky right-0 flex shrink-0 items-center pr-2 pl-4 bg-blue-50 dark:bg-slate-800">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold opacity-100 transition-colors disabled:opacity-40"
+          classList={{
+            "border-green-500/50 text-green-700 hover:bg-green-500/15 dark:text-green-300": props.hunkAction === "stage",
+            "border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300": props.hunkAction === "unstage",
+          }}
+          disabled={hunkBusy() || isIncompleteHunk(cell.line.hunkIndex)}
+          title={hunkButtonTitle(cell.line)}
+          onClick={(e) => {
+            e.stopPropagation();
+            void runHunkAction(cell.line.hunkIndex);
+          }}
+        >
+          <i class={`fa-solid ${props.hunkAction === "stage" ? "fa-plus" : "fa-minus"}`}></i>
+          {props.hunkAction === "stage" ? t('hunk').stage : t('hunk').unstage}
+        </button>
+      </div>
+    </Show>
+  );
+
+  const SplitCell = (cell: { line?: DiffLine; side: "old" | "new" }) => (
+    <div
+      data-diff-line={cell.line?.type}
+      data-diff-side={cell.side}
+      class={`flex min-w-0 items-stretch ${cell.line ? LINE_COLORS[cell.line.type] : "diff-split-empty"}`}
+      classList={{ "border-l border-gray-300 dark:border-gray-700": cell.side === "new" }}
+    >
+      <Show when={cell.line}>
+        {(line) => (
+          <>
+            <LineNumber value={cell.side === "old" ? line().oldLine : line().newLine} />
+            <LineCode line={line()} file={props.file} markPattern={props.markPattern}
+              class="min-w-0 flex-1 px-3 whitespace-pre-wrap [overflow-wrap:anywhere]" />
+          </>
+        )}
+      </Show>
+    </div>
+  );
+
+  const DiffToolbar = () => {
+    const button = "flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-semibold transition-colors";
+    const active = "bg-blue-600 text-white";
+    const idle = "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700";
+    return (
+      <div class="sticky left-0 mb-1 flex flex-wrap items-center justify-end gap-2 px-1 py-1 font-sans">
+        <Show when={visibleDiff().hiddenHunks > 0 && !onlyWhitespace()}>
+          <span class="mr-auto text-[11px] text-gray-500 dark:text-gray-400">
+            {t('diff')[visibleDiff().hiddenHunks === 1 ? 'hidden_hunk' : 'hidden_hunks'].replace('{{count}}', String(visibleDiff().hiddenHunks))}
+          </span>
+        </Show>
+        <button type="button" class={`${button} border ${ignoreWhitespace() ? `${active} border-blue-600` : `${idle} border-gray-300 dark:border-gray-600`}`}
+          aria-pressed={ignoreWhitespace()} title={t('diff').ignore_whitespace_hint}
+          onClick={() => setIgnoreWhitespace(!ignoreWhitespace())}>
+          <i class="fa-solid fa-text-width"></i>{t('diff').ignore_whitespace}
+        </button>
+        <div class="flex items-center gap-0.5 rounded-md border border-gray-300 p-0.5 dark:border-gray-600" role="group">
+          <button type="button" class={`${button} ${diffLayout() === "unified" ? active : idle}`}
+            aria-pressed={diffLayout() === "unified"} onClick={() => setDiffLayout("unified")}>
+            <i class="fa-solid fa-bars"></i>{t('diff').unified}
+          </button>
+          <button type="button" class={`${button} ${diffLayout() === "split" ? active : idle}`}
+            aria-pressed={diffLayout() === "split"} onClick={() => setDiffLayout("split")}>
+            <i class="fa-solid fa-table-columns"></i>{t('diff').split}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <Show when={isBinary() && isImageDiff() && !hasConflict()}>
@@ -357,8 +418,8 @@ export default function DiffViewer(props: Props) {
       </Show>
 
       <Show when={isAudioDiff() && !hasConflict()}>
-        <div class="h-full overflow-auto px-2 py-4">
-          <div class="mx-auto flex w-full max-w-4xl flex-col gap-4">
+        <div class="flex h-full overflow-auto px-2 py-4">
+          <div class="m-auto flex w-full max-w-4xl flex-col gap-4">
             <Show when={isAudioComparison()}>
               <div class="flex flex-wrap items-center gap-2 px-1 text-xs text-gray-500 dark:text-slate-400">
                 <i class="fa-solid fa-wave-square text-blue-500"></i>
@@ -468,64 +529,62 @@ export default function DiffViewer(props: Props) {
 
       <Show when={!previewUnavailable() && !isAudioDiff() && !eolOnly() && (!hasConflict() || props.isStaged)}>
         <div class="w-full min-w-full">
+          <Show when={parsedLines().length > 0}>
+            <DiffToolbar />
+          </Show>
+          <Show when={onlyWhitespace()}>
+            <div class="flex min-h-32 flex-col items-center justify-center gap-3 p-6 text-center font-sans text-sm text-gray-500 dark:text-gray-400">
+              <span>{t('diff').only_whitespace}</span>
+              <button type="button" class="rounded-md bg-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-300 dark:bg-slate-700 dark:text-gray-200 dark:hover:bg-slate-600"
+                onClick={() => setIgnoreWhitespace(false)}>
+                {t('diff').show_whitespace}
+              </button>
+            </div>
+          </Show>
           <div class="font-mono text-sm rounded-md w-full custom-scrollbar">
-            <div class="min-w-max flex flex-col">
-              <For each={diffLines()}>
-                {(line) => (
-                  <div
-                    data-diff-line={line.type}
-                    data-hunk-index={line.hunkIndex !== undefined && line.hunkIndex >= 0 ? line.hunkIndex : undefined}
-                    class={`flex items-stretch w-full border-b border-transparent last:border-0 ${
-                      line.type === "add"
-                        ? "bg-green-100 dark:bg-green-900/30 text-green-900 dark:text-green-200"
-                        : line.type === "del"
-                        ? "bg-red-100 dark:bg-red-900/30 text-red-900 dark:text-red-200"
-                        : line.type === "hunk"
-                        ? "bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-300 font-bold opacity-80"
-                        : "hover:bg-gray-50 dark:hover:bg-white/5"
-                    }`}
-                  >
-                    <div class="w-12 min-w-[48px] text-right px-2 text-gray-400 select-none border-r border-gray-300 dark:border-gray-700 text-[11px] flex items-center justify-end bg-gray-50/50 dark:bg-slate-900/20">
-                      <Show when={line.oldLine !== undefined}>{line.oldLine}</Show>
-                    </div>
-                    <div class="w-12 min-w-[48px] text-right px-2 text-gray-400 select-none border-r border-gray-300 dark:border-gray-700 text-[11px] flex items-center justify-end bg-gray-50/50 dark:bg-slate-900/20">
-                      <Show when={line.newLine !== undefined}>{line.newLine}</Show>
-                    </div>
+            <Show when={diffLayout() === "split"} fallback={
+              <div class="min-w-max flex flex-col">
+                <For each={diffLines()}>
+                  {(line) => (
                     <div
-                      class="flex-1 px-4 whitespace-pre select-text font-mono leading-6 alignment-baseline"
-                      ref={(element) => {
-                        const pattern = props.markPattern;
-                        if (!pattern || line.type === "hunk") return;
-                        // Depois de o conteúdo entrar no elemento.
-                        queueMicrotask(() => markMatchesInElement(element, pattern, "code-search-mark"));
-                      }}
-                      innerHTML={highlightCode(line.content, props.file)}
-                    />
-                    <Show when={line.type === "hunk" && canUseHunks()}>
-                      <div class="sticky right-0 flex items-center pr-2 pl-4 bg-blue-50 dark:bg-slate-800">
-                        <button
-                          type="button"
-                          class="flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold opacity-100 transition-colors disabled:opacity-40"
-                          classList={{
-                            "border-green-500/50 text-green-700 hover:bg-green-500/15 dark:text-green-300": props.hunkAction === "stage",
-                            "border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300": props.hunkAction === "unstage",
-                          }}
-                          disabled={hunkBusy() || isIncompleteHunk(line.hunkIndex)}
-                          title={isIncompleteHunk(line.hunkIndex) ? t('diff').hunk_incomplete : undefined}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void runHunkAction(line.hunkIndex);
-                          }}
-                        >
-                          <i class={`fa-solid ${props.hunkAction === "stage" ? "fa-plus" : "fa-minus"}`}></i>
-                          {props.hunkAction === "stage" ? t('hunk').stage : t('hunk').unstage}
-                        </button>
+                      data-diff-line={line.type}
+                      data-hunk-index={hunkIndexOf(line)}
+                      class={`flex items-stretch w-full border-b border-transparent last:border-0 ${LINE_COLORS[line.type]}`}
+                    >
+                      <LineNumber value={line.oldLine} />
+                      <LineNumber value={line.newLine} />
+                      <LineCode line={line} file={props.file} markPattern={props.markPattern} class="flex-1 px-4 whitespace-pre" />
+                      <Show when={line.type === "hunk"}><HunkButton line={line} /></Show>
+                    </div>
+                  )}
+                </For>
+              </div>
+            }>
+              <div
+                class="diff-split flex w-full flex-col"
+                data-select-side={selectSide()}
+                onMouseDown={(event) => {
+                  const side = (event.target as HTMLElement).closest<HTMLElement>("[data-diff-side]")?.dataset.diffSide;
+                  setSelectSide(side as "old" | "new" | undefined);
+                }}
+              >
+                <For each={splitRows()}>
+                  {(row) => (
+                    <Show when={!row.hunk} fallback={
+                      <div data-diff-line="hunk" data-hunk-index={hunkIndexOf(row.hunk)} class={`flex w-full items-stretch ${LINE_COLORS.hunk}`}>
+                        <LineCode line={row.hunk!} file={props.file} class="min-w-0 flex-1 truncate px-4" />
+                        <HunkButton line={row.hunk!} />
+                      </div>
+                    }>
+                      <div class="grid w-full grid-cols-2" data-hunk-index={hunkIndexOf(row.left ?? row.right)}>
+                        <SplitCell line={row.left} side="old" />
+                        <SplitCell line={row.right} side="new" />
                       </div>
                     </Show>
-                  </div>
-                )}
-              </For>
-            </div>
+                  )}
+                </For>
+              </div>
+            </Show>
           </div>
 
           <Show when={props.diff.hasMore}>

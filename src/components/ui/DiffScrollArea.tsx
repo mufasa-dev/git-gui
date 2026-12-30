@@ -1,6 +1,6 @@
 import { createSignal, For, JSX, onCleanup, onMount, Show } from "solid-js";
 
-type Mark = { type: string; top: number; height: number };
+type Mark = { type: string; top: number; height: number; side?: string };
 
 type Props = {
   class?: string;
@@ -36,23 +36,27 @@ export default function DiffScrollArea(props: Props) {
     const base = scroller.getBoundingClientRect().top - scroller.scrollTop;
     const rows = scroller.querySelectorAll<HTMLElement>("[data-diff-line='add'],[data-diff-line='del']");
     const result: Mark[] = [];
-    let last: Mark | null = null;
+    // Lado a lado, removida e adicionada ficam na mesma altura: agrupa cada tipo separado.
+    const lastByType: Record<string, Mark | undefined> = {};
 
     rows.forEach((row) => {
       const rect = row.getBoundingClientRect();
       if (!rect.height) return;
       const type = row.dataset.diffLine || "";
       const top = rect.top - base;
-      if (last && last.type === type && top <= last.top + last.height + 1) {
+      const last = lastByType[type];
+      if (last && top <= last.top + last.height + 1) {
         last.height = top + rect.height - last.top;
       } else {
-        last = { type, top, height: rect.height };
-        result.push(last);
+        const mark = { type, top, height: rect.height, side: row.dataset.diffSide };
+        lastByType[type] = mark;
+        result.push(mark);
       }
     });
 
     setMarks(result.map((mark) => ({
       type: mark.type,
+      side: mark.side,
       top: (mark.top / total) * 100,
       height: (mark.height / total) * 100,
     })));
@@ -126,8 +130,12 @@ export default function DiffScrollArea(props: Props) {
           <For each={marks()}>
             {(mark) => (
               <div
-                class="pointer-events-none absolute left-[3px] right-[3px] rounded-[1px]"
+                class="pointer-events-none absolute rounded-[1px]"
                 classList={{
+                  "left-[3px]": mark.side !== "new",
+                  "left-[7px]": mark.side === "new",
+                  "right-[3px]": mark.side !== "old",
+                  "right-[7px]": mark.side === "old",
                   "bg-green-500/80 dark:bg-green-500/70": mark.type === "add",
                   "bg-red-500/80 dark:bg-red-500/70": mark.type === "del",
                 }}

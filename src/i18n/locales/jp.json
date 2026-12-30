@@ -652,7 +652,16 @@
   "diff": {
     "partial": "大きな差分: {{total}} 行中 {{shown}} 行を表示しています。",
     "load_more": "さらに 5,000 行を表示",
-    "hunk_incomplete": "このハンクはまだすべて読み込まれていません。「さらに表示」をクリックしてください。"
+    "hunk_incomplete": "このハンクはまだすべて読み込まれていません。「さらに表示」をクリックしてください。",
+    "unified": "統合",
+    "split": "左右比較",
+    "ignore_whitespace": "空白を無視",
+    "ignore_whitespace_hint": "スペース、タブ、Windows の改行だけが変わった行を隠します",
+    "hidden_hunk": "空白のみの変更 1 件を非表示",
+    "hidden_hunks": "空白のみの変更 {{count}} 件を非表示",
+    "only_whitespace": "このファイルの変更は空白のみです。",
+    "show_whitespace": "それでも表示",
+    "hunk_includes_whitespace": "非表示の空白の変更も含まれます"
   },
   "merge": {
     "stage_failed": "ファイルは保存されましたが、git で解決済みになりませんでした",

@@ -743,6 +743,29 @@ body,
   animation: code-line-flash 1.4s ease-out;
 }
 
+/* Trecho que mudou dentro da linha do diff. */
+.diff-word-add,
+.diff-word-del {
+  color: inherit;
+  border-radius: 3px;
+}
+.diff-word-add { background-color: rgba(34, 197, 94, 0.38); }
+.diff-word-del { background-color: rgba(239, 68, 68, 0.3); }
+.dark .diff-word-add { background-color: rgba(34, 197, 94, 0.35); }
+.dark .diff-word-del { background-color: rgba(239, 68, 68, 0.42); }
+
+/* Diff lado a lado: sem linha correspondente, e seleção só do lado em que começou. */
+.diff-split-empty {
+  background-image: repeating-linear-gradient(-45deg, rgba(128, 128, 128, 0.12) 0 4px, transparent 4px 8px);
+}
+.diff-split[data-select-side] [data-diff-line="hunk"],
+.diff-split[data-select-side] [data-diff-line="hunk"] *,
+.diff-split[data-select-side="old"] [data-diff-side="new"] *,
+.diff-split[data-select-side="new"] [data-diff-side="old"] * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Prévia de substituição (CodeSearchPanel) */
 .code-search-del {
   color: inherit;

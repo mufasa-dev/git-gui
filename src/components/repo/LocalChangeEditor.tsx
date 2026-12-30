@@ -204,10 +204,7 @@ export default function LocalChangeEditor(props: Props) {
     return parts.join("/");
   };
 
-  const diffHasConflict = () => {
-    const d = props.diff.diff || "";
-    return Boolean(props.diff.hasConflict) || (d.includes("<<<<<<<") && d.includes(">>>>>>>"));
-  };
+  const diffHasConflict = () => Boolean(props.diff.hasConflict);
 
   const canEdit = createMemo(() =>
     Boolean(props.file) &&

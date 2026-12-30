@@ -652,7 +652,16 @@
   "diff": {
     "partial": "Diff grande: mostrando {{shown}} de {{total}} linhas.",
     "load_more": "Mostrar mais 5.000 linhas",
-    "hunk_incomplete": "Este trecho ainda não foi carregado inteiro. Clique em \"Mostrar mais\" para preparar."
+    "hunk_incomplete": "Este trecho ainda não foi carregado inteiro. Clique em \"Mostrar mais\" para preparar.",
+    "unified": "Unificado",
+    "split": "Lado a lado",
+    "ignore_whitespace": "Ignorar espaços",
+    "ignore_whitespace_hint": "Esconde as linhas em que só mudaram espaços, tabs ou quebras de linha do Windows",
+    "hidden_hunk": "1 trecho só com espaços oculto",
+    "hidden_hunks": "{{count}} trechos só com espaços ocultos",
+    "only_whitespace": "Este arquivo só tem mudanças de espaço.",
+    "show_whitespace": "Mostrar mesmo assim",
+    "hunk_includes_whitespace": "Inclui também as mudanças de espaço que estão ocultas"
   },
   "merge": {
     "stage_failed": "O arquivo foi salvo, mas o git não o marcou como resolvido",

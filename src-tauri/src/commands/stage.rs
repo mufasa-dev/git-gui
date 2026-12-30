@@ -107,8 +107,24 @@ fn paged_git_diff(repo_path: &str, args: &[&str], max_lines: usize) -> Result<Pa
     Ok(paged)
 }
 
+/// O aviso do git fica no começo da linha. As linhas do arquivo sempre vêm com um
+/// prefixo (`+`, `-` ou espaço), então um código que só cita o texto não conta.
 fn is_binary_diff(content: &str) -> bool {
-    content.contains("Binary files") || content.contains("GIT binary patch")
+    content.lines().any(|line| {
+        (line.starts_with("Binary files ") && line.ends_with(" differ")) || line == "GIT binary patch"
+    })
+}
+
+/// Conflito de verdade: os três marcadores no começo da linha e nesta ordem.
+/// Um código que só cita `<<<<<<<` (como o de um resolvedor de merge) não conta.
+fn has_conflict_markers(content: &str) -> bool {
+    let is_marker = |line: &str, marker: &str| {
+        line.strip_prefix(marker).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    };
+    let mut lines = content.lines();
+    lines.any(|line| is_marker(line, "<<<<<<<"))
+        && lines.any(|line| line == "=======")
+        && lines.any(|line| is_marker(line, ">>>>>>>"))
 }
 
 struct TextPreview {
@@ -882,12 +898,7 @@ pub fn get_diff_paged_blocking(
     let marker_conflict = sample
         .as_ref()
         .filter(|bytes| !is_binary_bytes(bytes))
-        .map(|bytes| {
-            let content = String::from_utf8_lossy(bytes);
-            content.contains("<<<<<<<")
-                && content.contains("=======")
-                && content.contains(">>>>>>>")
-        })
+        .map(|bytes| has_conflict_markers(&String::from_utf8_lossy(bytes)))
         .unwrap_or(false);
     // Em "Preparadas" o que importa é o index (git diff --cached), nunca o arquivo
     // do disco: antes um arquivo ainda em conflito aparecia ali com os marcadores.
@@ -1117,6 +1128,37 @@ mod tests {
         assert!(is_unsupported_extension(Path::new("model.ifc")));
         assert!(is_unsupported_extension(Path::new("drawing.pdf")));
         assert!(!is_unsupported_extension(Path::new("main.rs")));
+    }
+
+    #[test]
+    fn source_code_that_mentions_markers_is_shown() {
+        let repo = crate::commands::operation::tests::TestRepo::new();
+        repo.commit("viewer.ts", "const a = 1;\n", "base");
+        let code = "const a = 2;\nif (d.includes(\"Binary files\") || d.includes(\"GIT binary patch\")) {}\nif (d.includes(\"<<<<<<<\") && d.includes(\"=======\") && d.includes(\">>>>>>>\")) {}\n";
+        repo.write("viewer.ts", code);
+        let read = |staged: bool| get_diff_blocking(repo.path().to_string(), "viewer.ts".into(), staged, Some("modified".into())).unwrap();
+        for staged in [false, true] {
+            if staged { repo.git(&["add", "viewer.ts"]); }
+            let diff = read(staged);
+            assert_eq!(diff["isBinary"], false);
+            assert_eq!(diff["isPreviewable"], true);
+            assert_eq!(diff["hasConflict"], false);
+            assert!(diff["diff"].as_str().unwrap().contains("+const a = 2;"));
+        }
+
+        // Marcadores de verdade esquecidos no arquivo continuam sendo avisados (também com CRLF).
+        repo.write("viewer.ts", "<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> outra\r\n");
+        assert_eq!(read(false)["hasConflict"], true);
+    }
+
+    #[test]
+    fn detects_real_binary_diffs() {
+        let repo = crate::commands::operation::tests::TestRepo::new();
+        repo.commit("dados.bin", "a\0b", "base");
+        repo.write("dados.bin", "a\0c");
+        assert!(is_binary_diff(&run_git(repo.path(), &["diff"]).unwrap()));
+        assert!(is_binary_diff(&run_git(repo.path(), &["diff", "--binary"]).unwrap()));
+        assert!(!is_binary_diff("+Binary files a/x and b/x differ\n GIT binary patch\n"));
     }
 
     #[test]

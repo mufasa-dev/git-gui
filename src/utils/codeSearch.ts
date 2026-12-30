@@ -45,11 +45,8 @@ export function countMatches(text: string, regex: RegExp | null): number {
   return Math.max(1, count);
 }
 
-/**
- * Envolve as ocorrências em `<mark>` dentro de um elemento já renderizado
- * (o código com syntax highlight), mesmo quando a ocorrência atravessa vários spans.
- */
-export function markMatchesInElement(root: HTMLElement, regex: RegExp, className: string): number {
+/** Trechos [início, fim) a envolver em `<mark>`, a partir do texto completo do elemento. */
+function markInElement(root: HTMLElement, className: string, findRanges: (text: string) => [number, number][]): number {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   const starts: number[] = [];
@@ -60,12 +57,7 @@ export function markMatchesInElement(root: HTMLElement, regex: RegExp, className
     starts.push(full.length);
     full += node.data;
   }
-
-  const ranges: [number, number][] = [];
-  regex.lastIndex = 0;
-  for (const found of full.matchAll(regex)) {
-    if (found[0]) ranges.push([found.index ?? 0, (found.index ?? 0) + found[0].length]);
-  }
+  const ranges = findRanges(full);
 
   // De trás para frente: dividir um nó não altera as posições dos trechos anteriores.
   for (let r = ranges.length - 1; r >= 0; r--) {
@@ -85,6 +77,26 @@ export function markMatchesInElement(root: HTMLElement, regex: RegExp, className
     }
   }
   return ranges.length;
+}
+
+/** Envolve um trecho do texto do elemento em `<mark>`, sem perder as cores do código. */
+export function markRangeInElement(root: HTMLElement, range: [number, number], className: string) {
+  if (range[1] > range[0]) markInElement(root, className, () => [range]);
+}
+
+/**
+ * Envolve as ocorrências em `<mark>` dentro de um elemento já renderizado
+ * (o código com syntax highlight), mesmo quando a ocorrência atravessa vários spans.
+ */
+export function markMatchesInElement(root: HTMLElement, regex: RegExp, className: string): number {
+  return markInElement(root, className, (text) => {
+    const ranges: [number, number][] = [];
+    regex.lastIndex = 0;
+    for (const found of text.matchAll(regex)) {
+      if (found[0]) ranges.push([found.index ?? 0, (found.index ?? 0) + found[0].length]);
+    }
+    return ranges;
+  });
 }
 
 /**

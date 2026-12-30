@@ -652,7 +652,16 @@
   "diff": {
     "partial": "Large diff: showing {{shown}} of {{total}} lines.",
     "load_more": "Show 5,000 more lines",
-    "hunk_incomplete": "This hunk isn't fully loaded yet. Click \"Show more\" to stage it."
+    "hunk_incomplete": "This hunk isn't fully loaded yet. Click \"Show more\" to stage it.",
+    "unified": "Unified",
+    "split": "Side by side",
+    "ignore_whitespace": "Ignore whitespace",
+    "ignore_whitespace_hint": "Hides lines where only spaces, tabs or Windows line endings changed",
+    "hidden_hunk": "1 whitespace-only hunk hidden",
+    "hidden_hunks": "{{count}} whitespace-only hunks hidden",
+    "only_whitespace": "This file only has whitespace changes.",
+    "show_whitespace": "Show anyway",
+    "hunk_includes_whitespace": "Also includes the hidden whitespace changes"
   },
   "merge": {
     "stage_failed": "The file was saved, but git did not mark it as resolved",
