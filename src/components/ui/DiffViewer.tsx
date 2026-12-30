@@ -11,6 +11,7 @@ import forkIcon from "../../assets/fork.png";
 import alertIcon from "../../assets/alert.png";
 import { openVsCodeDiff } from "../../services/openService";
 import { highlightCode } from "../../utils/highlight";
+import { markMatchesInElement } from "../../utils/codeSearch";
 import { formatSize, isAudioFile } from "../../utils/file";
 import { useApp } from "../../context/AppContext";
 
@@ -31,6 +32,8 @@ type Props = {
   /** Diff paginado: carrega as próximas linhas. */
   onLoadMore?: () => void;
   loadingMore?: boolean;
+  /** Texto a grifar nas linhas do diff (ex.: o da busca no histórico). */
+  markPattern?: RegExp | null;
 };
 
 type DiffLine = {
@@ -490,6 +493,12 @@ export default function DiffViewer(props: Props) {
                     </div>
                     <div
                       class="flex-1 px-4 whitespace-pre select-text font-mono leading-6 alignment-baseline"
+                      ref={(element) => {
+                        const pattern = props.markPattern;
+                        if (!pattern || line.type === "hunk") return;
+                        // Depois de o conteúdo entrar no elemento.
+                        queueMicrotask(() => markMatchesInElement(element, pattern, "code-search-mark"));
+                      }}
                       innerHTML={highlightCode(line.content, props.file)}
                     />
                     <Show when={line.type === "hunk" && canUseHunks()}>

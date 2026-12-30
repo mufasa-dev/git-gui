@@ -38,6 +38,7 @@ export default function FileList(props: {
   repo: Repo;
   branch?: string;
   onBranchChange?: (branch: string) => void;
+  onSearchHistory?: (options: { query: string; caseSensitive: boolean; regex: boolean }) => void;
 }) {
   const [sidebarWidth, setSidebarWidth] = createSignal(300);
   const [isResizing, setIsResizing] = createSignal(false);
@@ -820,6 +821,7 @@ export default function FileList(props: {
             focusNonce={searchFocusNonce()}
             selected={reveal() && !selectedIsDir() ? { path: reveal()!.path, line: reveal()!.line } : null}
             onOpenMatch={(path, line, pattern) => void openSearchMatch(path, line, pattern)}
+            onSearchHistory={(options) => confirmLeaveEditor() && props.onSearchHistory?.(options)}
             onFilesChanged={(paths) => {
               // Recarrega o arquivo aberto se a substituição mexeu nele.
               const path = currentPath();

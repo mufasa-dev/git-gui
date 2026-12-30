@@ -6,6 +6,8 @@ type Props = {
   open: boolean;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
+  checkSecrets: boolean;
+  onCheckSecretsChange: (value: boolean) => void;
   onClose: () => void;
   t: any;
 };
@@ -136,6 +138,19 @@ export default function LocalChangesSettingsModal(props: Props) {
               </span>
             </label>
           </div>
+
+          <label class="flex cursor-pointer items-center gap-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-bold text-gray-900 dark:text-white">{props.t('secrets').setting}</span>
+              <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">{props.t('secrets').setting_description}</span>
+            </span>
+            <input
+              type="checkbox"
+              class="h-4 w-4 shrink-0"
+              checked={props.checkSecrets}
+              onChange={(event) => props.onCheckSecretsChange(event.currentTarget.checked)}
+            />
+          </label>
         </div>
 
         <div class="flex items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/40">

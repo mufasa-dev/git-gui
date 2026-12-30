@@ -14,6 +14,8 @@ type Props = {
   focusNonce: number;
   selected: { path: string; line: number } | null;
   onOpenMatch: (path: string, line: number, regex: RegExp | null) => void;
+  /** Procura o mesmo texto nos commits da branch. */
+  onSearchHistory?: (options: { query: string; caseSensitive: boolean; regex: boolean }) => void;
   /** Arquivos alterados por uma substituição (para recarregar o que estiver aberto). */
   onFilesChanged?: (paths: string[]) => void;
   t: any;
@@ -466,6 +468,17 @@ export function CodeSearchPanel(props: Props) {
           <span class="min-w-0 flex-1 truncate" title={props.isWorktree ? props.t("search").scope_worktree_hint : props.branch}>
             {props.isWorktree ? props.t("search").scope_worktree : props.branch}
           </span>
+          <Show when={query().trim() && props.onSearchHistory}>
+            <button
+              type="button"
+              title={props.t("history_search").from_code_hint}
+              onClick={() => props.onSearchHistory?.({ query: query(), caseSensitive: caseSensitive(), regex: regex() })}
+              class="flex h-5 items-center gap-1 rounded px-1.5 text-[11px] text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+            >
+              <i class="fa-solid fa-clock-rotate-left text-[9px]" />
+              {props.t("history_search").from_code}
+            </button>
+          </Show>
           <button
             type="button"
             title={props.t("search").toggle_details}

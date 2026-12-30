@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
+import { createEffect, createSignal, createMemo, For, on, Show, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import ContextMenu, { ContextMenuItem } from "../ui/ContextMenu";
 import Dialog from "../ui/Dialog";
@@ -17,6 +17,9 @@ import { useApp } from "../../context/AppContext";
 import CommitGraph from "./CommitGraph";
 import { GitProvider } from "../../utils/gitProvider";
 import { CommitActionTarget } from "./CommitActionModals";
+import { cancelHistorySearch, searchHistory, type HistoryMatch } from "../../services/searchService";
+import { buildSearchRegex } from "../../utils/codeSearch";
+import { onUiRequest } from "../../services/commandPalette";
 
 declare module "solid-js" {
   namespace JSX {
@@ -145,7 +148,122 @@ export default function CommitsList(props: Props) {
       .catch(() => setMyEmail(""));
   });
 
+  // ---- Busca no conteúdo dos commits (git log -S) ----
+  const [searchMode, setSearchMode] = createSignal<"commits" | "code">("commits");
+  const [codeQuery, setCodeQuery] = createSignal("");
+  const [codeCaseSensitive, setCodeCaseSensitive] = createSignal(false);
+  const [codeRegex, setCodeRegex] = createSignal(false);
+  /** Busca feita (ou em andamento); `null` = a lista mostra todos os commits. */
+  const [codeSearch, setCodeSearch] = createSignal<{ query: string; pattern: RegExp | null } | null>(null);
+  const [codeMatches, setCodeMatches] = createSignal<Map<string, HistoryMatch>>(new Map());
+  const [codeStatus, setCodeStatus] = createSignal<"idle" | "running" | "truncated" | "cancelled">("idle");
+  const [codeError, setCodeError] = createSignal("");
+  let codeSearchId = 0;
+  let codeInput: HTMLInputElement | undefined;
+
+  const activeCodeSearch = () => (searchMode() === "code" ? codeSearch() : null);
+
+  const stopCodeSearch = () => {
+    if (codeStatus() !== "running") return;
+    codeSearchId++;
+    setCodeStatus("cancelled");
+    void cancelHistorySearch().catch(() => undefined);
+  };
+
+  const clearCodeSearch = () => {
+    stopCodeSearch();
+    codeSearchId++;
+    setCodeSearch(null);
+    setCodeMatches(new Map());
+    setCodeStatus("idle");
+    setCodeError("");
+  };
+
+  const runCodeSearch = async () => {
+    const query = codeQuery();
+    const branch = (props.branch || "").replace("* ", "");
+    if (!query.trim() || !branch) return;
+    const id = ++codeSearchId;
+    const options = { query, caseSensitive: codeCaseSensitive(), regex: codeRegex() };
+    setCodeSearch({ query, pattern: buildSearchRegex({ ...options, wholeWord: false }) });
+    setCodeMatches(new Map());
+    setCodeError("");
+    setCodeStatus("running");
+
+    // Os commits chegam um a um; agrupa por quadro para não refazer a lista a cada um.
+    let pending: HistoryMatch[] = [];
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      if (id !== codeSearchId || !pending.length) return;
+      const next = new Map(codeMatches());
+      pending.forEach((match) => next.set(match.hash, match));
+      pending = [];
+      setCodeMatches(next);
+    };
+    try {
+      const outcome = await searchHistory(props.repo.path, branch, options, (match) => {
+        pending.push(match);
+        if (!frame) frame = requestAnimationFrame(flush);
+      });
+      if (id !== codeSearchId) return;
+      flush();
+      setCodeStatus(outcome.cancelled ? "cancelled" : outcome.truncated ? "truncated" : "idle");
+    } catch (error) {
+      if (id !== codeSearchId) return;
+      setCodeStatus("idle");
+      setCodeError(String(error));
+    }
+  };
+
+  const openCodeSearch = () => {
+    setSearchMode("code");
+    queueMicrotask(() => codeInput?.focus());
+  };
+
+  // O resultado vale para uma branch; em outra, a lista voltaria com commits errados.
+  const searchTarget = createMemo(() => `${props.repo.path}\u0000${props.branch ?? ""}`);
+  createEffect(on(searchTarget, clearCodeSearch, { defer: true }));
+  onCleanup(stopCodeSearch);
+
+  onUiRequest("search-history", () => props.repo.path, ({ query, caseSensitive, regex }) => {
+    openCodeSearch();
+    if (!query) return;
+    setCodeQuery(query);
+    setCodeCaseSensitive(!!caseSensitive);
+    setCodeRegex(!!regex);
+    void runCodeSearch();
+  });
+
+  const codeSummary = () => {
+    const count = codeMatches().size;
+    const text = count === 1 ? t("history_search").found_one : t("history_search").found_many.replace("{{count}}", String(count));
+    return codeStatus() === "running" ? `${t("history_search").searching} ${text}` : text;
+  };
+  const codeNote = () => {
+    if (codeStatus() === "cancelled") return `(${t("history_search").interrupted})`;
+    if (codeStatus() === "truncated") return `(${t("history_search").truncated})`;
+    return "";
+  };
+
+  /** Dica de um resultado: linhas encontradas e arquivos. */
+  const matchTooltip = (match: HistoryMatch) => [
+    ...match.samples.map((sample) => `${sample.added ? "+" : "−"} ${sample.text}`),
+    "",
+    ...match.files.slice(0, 10),
+    ...(match.files.length > 10 ? [`+${match.files.length - 10}`] : []),
+  ].join("\n").trim();
+
+  const selectedMatch = createMemo(() => {
+    const search = activeCodeSearch();
+    const match = search && selectedCommit() ? codeMatches().get(selectedCommit().hash) : undefined;
+    return match ? { files: match.files, pattern: search!.pattern } : null;
+  });
+
   const filteredCommits = createMemo(() => {
+    const codeActive = !!activeCodeSearch();
+    const matches = codeMatches();
+    const textMode = searchMode() === "commits";
     const term = searchTerm().trim().toLowerCase();
     const start = parseDateInput(startDate());
     const end = parseDateInput(endDate(), true);
@@ -154,7 +272,8 @@ export default function CommitsList(props: Props) {
       const message = String(c.message || "").toLowerCase();
       const hash = String(c.hash || "").toLowerCase();
       const author = String(c.author || "").toLowerCase();
-      const matchesText = !term ||
+      if (codeActive && !matches.has(c.hash)) return false;
+      const matchesText = !textMode || !term ||
         message.includes(term) ||
         hash.includes(term) ||
         author.includes(term);
@@ -255,6 +374,7 @@ export default function CommitsList(props: Props) {
     searchTerm();
     startDate();
     endDate();
+    activeCodeSearch();
     setCurrentPage(1);
   });
 
@@ -396,15 +516,56 @@ export default function CommitsList(props: Props) {
       <div class="container-branch-list flex-1 min-h-0 min-w-0 overflow-hidden mb-1">
         {/* Busca, filtro de data e paginação */}
         <div class="commits-toolbar">
-          <label class="commit-search flex min-w-0 flex-1 items-center gap-2">
+          <div class="commit-search flex min-w-0 flex-1 items-center gap-2">
             <i class="fas fa-search text-gray-400" aria-hidden="true" />
-            <input
-              type="search"
-              placeholder={t('commits').search_placeholder}
-              value={searchTerm()}
-              onInput={(e) => setSearchTerm(e.currentTarget.value)}
-            />
-          </label>
+            <Show
+              when={searchMode() === "code"}
+              fallback={
+                <input
+                  type="search"
+                  aria-label={t('commits').search_placeholder}
+                  placeholder={t('commits').search_placeholder}
+                  value={searchTerm()}
+                  onInput={(e) => setSearchTerm(e.currentTarget.value)}
+                />
+              }
+            >
+              <input
+                ref={codeInput}
+                type="text"
+                spellcheck={false}
+                autocomplete="off"
+                aria-label={t("history_search").placeholder}
+                placeholder={t("history_search").placeholder}
+                value={codeQuery()}
+                onInput={(e) => {
+                  setCodeQuery(e.currentTarget.value);
+                  if (!e.currentTarget.value) clearCodeSearch();
+                }}
+                onKeyDown={(e) => {
+                  if (e.isComposing) return;
+                  if (e.key === "Enter") void runCodeSearch();
+                  else if (e.key === "Escape" && codeStatus() === "running") stopCodeSearch();
+                }}
+              />
+              <button type="button" class={`commit-graph-toggle ${codeCaseSensitive() ? "active" : ""}`} aria-pressed={codeCaseSensitive()}
+                title={t("search").match_case} onClick={() => setCodeCaseSensitive((value) => !value)}>Aa</button>
+              <button type="button" class={`commit-graph-toggle font-mono ${codeRegex() ? "active" : ""}`} aria-pressed={codeRegex()}
+                title={t("search").use_regex} onClick={() => setCodeRegex((value) => !value)}>.*</button>
+            </Show>
+            <div class="flex shrink-0 rounded-lg bg-gray-200 p-0.5 dark:bg-gray-700" role="group" aria-label={t("history_search").mode}>
+              <button type="button" class="rounded-md px-2 py-0.5 text-xs font-semibold" aria-pressed={searchMode() === "commits"}
+                classList={{ "bg-white text-blue-600 shadow-sm dark:bg-gray-900 dark:text-blue-300": searchMode() === "commits", "text-gray-500 dark:text-gray-400": searchMode() !== "commits" }}
+                onClick={() => setSearchMode("commits")}>
+                {t("commits").commits}
+              </button>
+              <button type="button" class="rounded-md px-2 py-0.5 text-xs font-semibold" aria-pressed={searchMode() === "code"} title={t("history_search").hint}
+                classList={{ "bg-white text-blue-600 shadow-sm dark:bg-gray-900 dark:text-blue-300": searchMode() === "code", "text-gray-500 dark:text-gray-400": searchMode() !== "code" }}
+                onClick={openCodeSearch}>
+                {t("history_search").code}
+              </button>
+            </div>
+          </div>
 
           <div class="commit-date-filter" aria-label={`${t('common').start_date} ${t('common').to_date} ${t('common').end_date}`}>
             <label class="commit-date-field">
@@ -439,6 +600,21 @@ export default function CommitsList(props: Props) {
             </Show>
           </div>
         </div>
+
+        <Show when={activeCodeSearch()}>
+          <div class="flex min-w-0 items-center gap-2 px-1 pb-1 text-xs" role="status">
+            <Show when={codeStatus() === "running"}>
+              <i class="fa-solid fa-circle-notch animate-spin text-blue-500" aria-hidden="true"></i>
+            </Show>
+            <span class="min-w-0 truncate" classList={{ "text-red-600 dark:text-red-400": !!codeError() }} title={codeError() || undefined}>
+              {codeError() || codeSummary()} <Show when={!codeError()}><code class="rounded bg-gray-200 px-1 dark:bg-gray-700">{activeCodeSearch()!.query}</code> {codeNote()}</Show>
+            </span>
+            <button type="button" class="commit-graph-toggle shrink-0" onClick={() => codeStatus() === "running" ? stopCodeSearch() : clearCodeSearch()}>
+              <i class={`fa-solid ${codeStatus() === "running" ? "fa-stop" : "fa-xmark"}`} aria-hidden="true"></i>
+              {codeStatus() === "running" ? t("common").stop : t("search").clear}
+            </button>
+          </div>
+        </Show>
 
         <div class="commit-list-meta">
           <div class="min-w-0 truncate">
@@ -547,6 +723,17 @@ export default function CommitsList(props: Props) {
                       <div class="commit-message-text">
                         <CommitMessage message={c.message} class="text-sm font-mono whitespace-nowrap" />
                       </div>
+                      <Show when={activeCodeSearch() && codeMatches().get(c.hash)}>
+                        {(match) => (
+                          <span class="ml-2 flex max-w-[45%] shrink-0 items-center gap-1.5 text-xs" title={matchTooltip(match())}>
+                            <Show when={match().added > 0}><b class="text-green-600 dark:text-green-400">+{match().added}</b></Show>
+                            <Show when={match().removed > 0}><b class="text-red-600 dark:text-red-400">−{match().removed}</b></Show>
+                            <span class="truncate text-gray-500 dark:text-gray-400">
+                              {match().files[0]?.split("/").pop()}{match().files.length > 1 ? ` +${match().files.length - 1}` : ""}
+                            </span>
+                          </span>
+                        )}
+                      </Show>
                       <div class="commit-tags">
                         <For each={(c.ref_names || "").split(",").map((ref: string) => ref.trim()).filter((ref: string) => ref.startsWith("tag: "))}>
                           {(ref) => <span class="commit-tag" title={ref.replace("tag: ", "")}>{ref.replace("tag: ", "")}</span>}
@@ -577,6 +764,7 @@ export default function CommitsList(props: Props) {
       <div style={{ height: `${commitDetailsHeight()}px`, "min-height": "100px" }} class="overflow-auto container-branch-list p-0 mt-1">
         <CommitDetails
           commit={selectedCommit()}
+          codeSearch={selectedMatch()}
           repo={props.repo}
           branch={props.branch || ""}
           selectCommit={selectCommit}

@@ -699,6 +699,14 @@ export default function RepoTabsPage() {
     setActive(newActive);
   }
 
+  const openHistorySearch = (options: { query?: string; caseSensitive?: boolean; regex?: boolean } = {}) => {
+    const repo = activeRepo();
+    if (!repo) return;
+    showCommits();
+    setActivePage("commits");
+    sendUiRequest({ type: "search-history", repoPath: repo.path, ...options });
+  };
+
   registerPaletteCommands(() => {
     const repo = activeRepo();
     if (!repo) return [];
@@ -727,6 +735,7 @@ export default function RepoTabsPage() {
         id: "search-code", label: t("search").empty_title, icon: "fa-solid fa-magnifying-glass", keywords: "find grep",
         run: () => { setActivePage("files"); sendUiRequest({ type: "search-code", repoPath: repo.path }); },
       },
+      { id: "search-history", label: t("history_search").title, icon: "fa-solid fa-clock-rotate-left", keywords: "pickaxe log git", run: () => openHistorySearch() },
       {
         id: "branch-cleanup", label: t("branch_cleanup").title, icon: "fa-solid fa-broom", keywords: "prune delete",
         run: () => { setActivePage("commits"); sendUiRequest({ type: "branch-cleanup", repoPath: repo.path }); },
@@ -879,6 +888,7 @@ export default function RepoTabsPage() {
                     repo={activeRepo()!}
                     branch={selectedBranchForRepo(activeRepo())}
                     onBranchChange={(branch) => active() && setViewBranch(active()!, branch)}
+                    onSearchHistory={(options) => openHistorySearch(options)}
                   />
                 </Show>
               </Match>

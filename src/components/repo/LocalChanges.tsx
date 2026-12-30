@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
 import { Repo } from "../../models/Repo.model";
-import { AmendInfo, applyPatchToIndex, commit, createGitattributes, discard_changes, discardPatch, getAmendDiff, getLocalChanges, getAmendInfo, getDiff, getMergeMessage, ignoreFile, LineEndingChanges, listAmendChanges, listLineEndingChanges, normalizeLineEndings, removeFromAmend, stageFiles, unstageFiles } from "../../services/gitService";
+import { AmendInfo, applyPatchToIndex, commit, createGitattributes, discard_changes, discardPatch, getAmendDiff, getLocalChanges, getAmendInfo, getDiff, getMergeMessage, ignoreFile, ignoreSecretFindings, LineEndingChanges, listAmendChanges, listLineEndingChanges, normalizeLineEndings, removeFromAmend, scanStagedSecrets, SecretFinding, stageFiles, unstageFiles } from "../../services/gitService";
 import ConfirmModal from "../ui/ConfirmModal";
 import { analyzeCommitBody, analyzeCommitTitle, nonImperativeWord } from "../../utils/commitHighlight";
 import CommitBodyInput from "../ui/CommitBodyInput";
@@ -8,6 +8,7 @@ import { buildHunkPatch } from "../ui/DiffViewer";
 import { FolderTreeView } from "../ui/FolderTreeview";
 import { ChangeListView } from "../ui/ChangeListView";
 import LocalChangesSettingsModal from "./LocalChangesSettingsModal";
+import SecretsWarningModal from "./SecretsWarningModal";
 import { useRepoContext } from "../../context/RepoContext";
 import DiffViewer from "../ui/DiffViewer";
 import LocalChangeEditor, { LocalChangeEditorController } from "./LocalChangeEditor";
@@ -978,7 +979,64 @@ export function LocalChanges(props: { repo: Repo; }) {
     await runCommit(true);
   };
 
-  const runCommit = async (amend: boolean) => {
+  // ---- Segredos no commit ----
+  const [checkSecrets, setCheckSecrets] = createSignal(localStorage.getItem("commits.checkSecrets") !== "0");
+  const [secretFindings, setSecretFindings] = createSignal<{ repoPath: string; amend: boolean; items: SecretFinding[] } | null>(null);
+  const [secretsBusy, setSecretsBusy] = createSignal(false);
+
+  const updateCheckSecrets = (value: boolean) => {
+    setCheckSecrets(value);
+    localStorage.setItem("commits.checkSecrets", value ? "1" : "0");
+  };
+
+  // O aviso é do repositório em que o commit foi pedido.
+  createEffect(on(() => props.repo.path, (repoPath) => {
+    if (secretFindings() && secretFindings()!.repoPath !== repoPath) setSecretFindings(null);
+  }));
+
+  /** Falha na verificação não impede o commit, mas não passa em silêncio. */
+  const findSecrets = async (repoPath: string, amend: boolean): Promise<SecretFinding[]> => {
+    try {
+      return await scanStagedSecrets(repoPath, amend);
+    } catch (error) {
+      console.error("Erro ao procurar segredos:", error);
+      notify.info(t('secrets').title, t('secrets').scan_failed);
+      return [];
+    }
+  };
+
+  /** Executa uma correção e verifica de novo o que sobrou. */
+  const resolveSecret = async (action: () => Promise<unknown>) => {
+    const current = secretFindings();
+    if (!current || secretsBusy()) return;
+    setSecretsBusy(true);
+    try {
+      await action();
+      const items = await scanStagedSecrets(current.repoPath, current.amend);
+      if (secretFindings() !== current) return;
+      setSecretFindings(items.length ? { ...current, items } : null);
+      // Não commita sozinho: o que está preparado mudou, vale uma olhada antes.
+      if (!items.length) notify.success(t('secrets').title, t('secrets').all_clear);
+    } catch (error) {
+      notify.error(t('error').error, String(error));
+    } finally {
+      setSecretsBusy(false);
+    }
+  };
+
+  const runCommit = async (amend: boolean, skipSecrets = false) => {
+    if (checkSecrets() && !skipSecrets) {
+      const repoPath = props.repo.path;
+      showLoading(t('secrets').checking);
+      const items = await findSecrets(repoPath, amend).finally(hideLoading);
+      // O usuário trocou de aba durante a verificação: o commit era do outro repositório.
+      if (repoPath !== props.repo.path) return;
+      if (items.length > 0) {
+        setSecretFindings({ repoPath, amend, items });
+        return;
+      }
+    }
+
     try {
       showLoading("Realizando commit...");
       await commit(props.repo.path, commitMessage(), commitDescription(), amend);
@@ -1270,8 +1328,30 @@ export function LocalChanges(props: { repo: Repo; }) {
         open={settingsOpen()}
         viewMode={viewMode()}
         onViewModeChange={updateViewMode}
+        checkSecrets={checkSecrets()}
+        onCheckSecretsChange={updateCheckSecrets}
         onClose={() => setSettingsOpen(false)}
         t={t}
+      />
+      <SecretsWarningModal
+        findings={secretFindings()?.items ?? null}
+        busy={secretsBusy()}
+        onOpenFile={(file) => {
+          setSecretFindings(null);
+          toggleStagedItem(file, true, true);
+        }}
+        onUnstage={(file) => void resolveSecret(() => unstage([file]))}
+        onIgnoreFile={(file) => void resolveSecret(async () => {
+          await ignoreFile(props.repo.path, file);
+          await unstage([file]);
+        })}
+        onDismiss={(finding) => void resolveSecret(() => ignoreSecretFindings(props.repo.path, [finding.id]))}
+        onCommitAnyway={() => {
+          const amend = !!secretFindings()?.amend;
+          setSecretFindings(null);
+          void runCommit(amend, true);
+        }}
+        onClose={() => setSecretFindings(null)}
       />
       <ConfirmModal
         isOpen={discardConfirm() !== null}

@@ -43,7 +43,9 @@ export type UiRequest =
   | { type: "branch-cleanup"; repoPath: string }
   | { type: "repo-config"; repoPath: string }
   | { type: "open-file"; repoPath: string; path: string }
-  | { type: "search-code"; repoPath: string };
+  | { type: "search-code"; repoPath: string }
+  /** Sem `query`, só abre a busca no histórico. */
+  | { type: "search-history"; repoPath: string; query?: string; caseSensitive?: boolean; regex?: boolean };
 
 /** Pedido que nenhuma tela atendeu nesse tempo é descartado, para não agir fora de hora. */
 const REQUEST_LIFETIME = 5000;

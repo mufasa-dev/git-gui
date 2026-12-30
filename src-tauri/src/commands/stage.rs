@@ -564,8 +564,10 @@ fn normalize_gitignore_entry(file_path: &str) -> Result<String, String> {
     let normalized = file_path.trim().replace('\\', "/");
     let relative = normalized.trim_start_matches("./").to_string();
     let path = Path::new(&relative);
+    // "C:/..." só é absoluto para o Rust no Windows; nos outros sistemas passaria como nome.
+    let has_drive = matches!(relative.as_bytes(), [letter, b':', b'/', ..] if letter.is_ascii_alphabetic());
 
-    if relative.is_empty() || path.is_absolute() {
+    if relative.is_empty() || path.is_absolute() || has_drive {
         return Err("O caminho do arquivo precisa ser relativo ao repositório".to_string());
     }
 

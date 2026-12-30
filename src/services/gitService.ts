@@ -493,6 +493,27 @@ export async function restoreBranches(repoPath: string, branches: BranchRef[]): 
   return await invoke("restore_branches", { repoPath, branches });
 }
 
+export type SecretFinding = {
+  id: string;
+  /** Segredo numa linha, arquivo sensível (.env, chave...) ou arquivo muito grande. */
+  kind: "secret" | "file" | "large";
+  rule: string;
+  file: string;
+  line: number | null;
+  /** Só o começo do valor; o resto nunca sai do backend. */
+  preview: string | null;
+  size: number | null;
+};
+
+/** Procura segredos no que está preparado. `amend`: inclui o commit que será refeito. */
+export async function scanStagedSecrets(repoPath: string, amend: boolean): Promise<SecretFinding[]> {
+  return await invoke<SecretFinding[]>("scan_staged_secrets", { repoPath, amend });
+}
+
+export async function ignoreSecretFindings(repoPath: string, ids: string[]): Promise<void> {
+  await invoke("ignore_secret_findings", { repoPath, ids });
+}
+
 export type RebaseCommit = {
   hash: string;
   author: string;

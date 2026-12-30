@@ -33,6 +33,8 @@ type CommitDetailsProps = {
   onCreateBranch?: (commit: CommitActionTarget) => void;
   onCherryPick?: (commit: CommitActionTarget) => void;
   onRevert?: (commit: CommitActionTarget) => void;
+  /** Commit aberto pela busca no histórico: abre no arquivo encontrado, com o texto grifado. */
+  codeSearch?: { files: string[]; pattern: RegExp | null } | null;
 };
 
 const fileStatusClass = (status: string) => {
@@ -67,6 +69,7 @@ export function CommitDetails(props: CommitDetailsProps) {
   const [loadingDiff, setLoadingDiff] = createSignal(false);
   const [modalUserProfileOpen, setModalUserProfileOpen] = createSignal(false);
   let diffRequestId = 0;
+  let container: HTMLDivElement | undefined;
   const { t, locale } = useApp();
   const actionTarget = (): CommitActionTarget => ({
     hash: props.commit.hash,
@@ -104,6 +107,7 @@ export function CommitDetails(props: CommitDetailsProps) {
       const res = await getCommitFileDiff(repository().path, props.commit.hash, file.file);
       if (requestId === diffRequestId) {
         setFileDiff(res);
+        if (props.codeSearch?.pattern) setTimeout(scrollToMatch, 50);
       }
     } catch (e) {
       if (requestId === diffRequestId) {
@@ -118,6 +122,21 @@ export function CommitDetails(props: CommitDetailsProps) {
       }
     }
   };
+
+  /** Leva até a primeira linha adicionada ou removida com o texto procurado. */
+  const scrollToMatch = () => {
+    const mark = container?.querySelector("[data-diff-line='add'] .code-search-mark, [data-diff-line='del'] .code-search-mark");
+    // O diff tem áreas de rolagem aninhadas: usa a que realmente rola na vertical.
+    let scroller = mark?.parentElement;
+    while (scroller && scroller !== container
+      && !(scroller.scrollHeight > scroller.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
+      scroller = scroller.parentElement;
+    }
+    if (!mark || !scroller || scroller === container) return;
+    scroller.scrollTop += mark.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight / 2;
+  };
+
+  const isSearchMatch = (file: string) => !!props.codeSearch?.files.includes(file);
 
   const getFileNameFromPath = (path: string): string => {
     if (!path) {
@@ -144,11 +163,12 @@ export function CommitDetails(props: CommitDetailsProps) {
 
     if (currentHash !== lastProcessedHash()) {
       setLastProcessedHash(currentHash);
-      setActiveTab("geral");
-
       const files = currentCommit.files;
+      const found = files?.find((file: any) => isSearchMatch(file.file));
+      setActiveTab(found ? "arquivos" : "geral");
+
       if (files && files.length > 0) {
-        void fetchFileDiff(files[0]);
+        void fetchFileDiff(found ?? files[0]);
       } else {
         diffRequestId++;
         setSelectedFile(null);
@@ -160,7 +180,7 @@ export function CommitDetails(props: CommitDetailsProps) {
   });
 
   return (
-    <div class="flex h-full min-h-0 flex-col overflow-hidden bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
+    <div ref={container} class="flex h-full min-h-0 flex-col overflow-hidden bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
       <Show when={!props.commit} fallback={
         <>
           {/* Navegação de Abas */}
@@ -359,6 +379,9 @@ export function CommitDetails(props: CommitDetailsProps) {
                         >
                           <FileIcon fileName={getFileNameFromPath(f.file)} class="h-4 w-4 shrink-0" />
                           <span class="min-w-0 flex-1 truncate text-[10px] font-semibold text-gray-700 dark:text-gray-200">{getFileNameFromPath(f.file)}</span>
+                          <Show when={isSearchMatch(f.file)}>
+                            <i class="fa-solid fa-magnifying-glass shrink-0 text-[9px] text-amber-500" title={t("history_search").file_match}></i>
+                          </Show>
                           <span class={`shrink-0 rounded px-1 py-0.5 text-[8px] font-black uppercase ${fileStatusClass(f.status || "M")}`}>{fileStatusLabel(f.status || "M")}</span>
                         </button>
                       )}
@@ -383,6 +406,7 @@ export function CommitDetails(props: CommitDetailsProps) {
                             diff={fileDiff()!}
                             class="h-full text-xs"
                             isStaged={true}
+                            markPattern={props.codeSearch?.pattern}
                           />
                         </div>
                       </Show>

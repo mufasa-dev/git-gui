@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type CodeSearchOptions = {
   query: string;
@@ -41,4 +41,33 @@ export async function searchInFiles(
 
 export async function cancelSearch(): Promise<void> {
   await invoke("cancel_search");
+}
+
+export type HistorySearchOptions = { query: string; caseSensitive: boolean; regex: boolean };
+
+/** Commit que mudou a quantidade de ocorrências do texto. */
+export type HistoryMatch = {
+  hash: string;
+  files: string[];
+  /** Ocorrências nas linhas adicionadas e nas removidas. */
+  added: number;
+  removed: number;
+  /** Primeiras linhas encontradas. */
+  samples: { added: boolean; text: string }[];
+};
+
+/** Procura commits que adicionaram ou removeram um texto; cada um chega por `onMatch`. */
+export async function searchHistory(
+  repoPath: string,
+  branch: string,
+  options: HistorySearchOptions,
+  onMatch: (match: HistoryMatch) => void,
+): Promise<{ truncated: boolean; cancelled: boolean }> {
+  const channel = new Channel<HistoryMatch>();
+  channel.onmessage = onMatch;
+  return await invoke("search_history", { repoPath, branch, options, onMatch: channel });
+}
+
+export async function cancelHistorySearch(): Promise<void> {
+  await invoke("cancel_history_search");
 }
