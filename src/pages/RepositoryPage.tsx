@@ -1,7 +1,9 @@
 import { createEffect, createMemo, createResource, createSignal, lazy, Match, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { getRepositorySnapshot, getRepositoriesChangeCounts, getRepositoryStatus, getLocalChanges, getRemoteUrl, listStashes, listTags } from "../services/gitService";
 import TabBar from "../components/ui/TabBar";
-import RepoView, { showLocalChanges } from "../components/repo/RepoView";
+import RepoView, { showCommits, showLocalChanges } from "../components/repo/RepoView";
+import CommandPalette from "../components/ui/CommandPalette";
+import { registerPaletteCommands, sendUiRequest, type PaletteCommand } from "../services/commandPalette";
 import { OperationBanner } from "../components/repo/OperationBanner";
 import { useAutoFetch } from "../services/autoFetchService";
 import { Repo } from "../models/Repo.model";
@@ -697,6 +699,48 @@ export default function RepoTabsPage() {
     setActive(newActive);
   }
 
+  registerPaletteCommands(() => {
+    const repo = activeRepo();
+    if (!repo) return [];
+    const goTo = (id: string, page: string, icon: string, run: () => void, shortcut?: string): PaletteCommand => ({
+      id: `go-${id}`, label: t("palette").go_to.replace("{{page}}", page), icon, run, shortcut,
+    });
+    const commands: PaletteCommand[] = [
+      goTo("changes", t("file").updates, "fa-solid fa-copy", () => { showLocalChanges(); setActivePage("commits"); }),
+      goTo("commits", t("commits").commits, "fa-solid fa-code-commit", () => { showCommits(); setActivePage("commits"); }),
+      goTo("files", t("file").files, "fa-regular fa-file", () => setActivePage("files")),
+      goTo("tests", t("test").tests, "fa-solid fa-flask", () => setActivePage("test")),
+      goTo("dashboard", t("dashboard").dashboard, "fa-solid fa-chart-line", () => setActivePage("dashboard")),
+    ];
+    if (isLoggedOnProvider()) {
+      commands.push(
+        goTo("prs", t("pr").pull_requests, "fa-solid fa-code-pull-request", () => setActivePage("pull-requests")),
+        goTo("pipelines", "Pipelines", "fa-solid fa-rocket", () => setActivePage("pipeline")),
+      );
+    }
+    if (terminalsForRepo(repo.path).length > 0) {
+      commands.push(goTo("terminal", "Terminal", "fa-solid fa-terminal", () => setActivePage("terminal")));
+    }
+    commands.push(
+      goTo("profile", t("auth").user_profile, "fa-solid fa-user", () => setActivePage("profile")),
+      {
+        id: "search-code", label: t("search").empty_title, icon: "fa-solid fa-magnifying-glass", keywords: "find grep",
+        run: () => { setActivePage("files"); sendUiRequest({ type: "search-code", repoPath: repo.path }); },
+      },
+      {
+        id: "branch-cleanup", label: t("branch_cleanup").title, icon: "fa-solid fa-broom", keywords: "prune delete",
+        run: () => { setActivePage("commits"); sendUiRequest({ type: "branch-cleanup", repoPath: repo.path }); },
+      },
+      {
+        id: "repo-config", label: t("repository").config_repository, icon: "fa-solid fa-sliders", keywords: "config fetch merge user",
+        run: () => { setActivePage("commits"); sendUiRequest({ type: "repo-config", repoPath: repo.path }); },
+      },
+      { id: "close-tab", label: t("palette").close_tab, icon: "fa-solid fa-xmark", shortcut: "Ctrl+W", run: () => closeRepo(repo.path) },
+      { id: "home", label: t("palette").home, icon: "fa-solid fa-house", run: () => changeActiveRepo(null) },
+    );
+    return commands;
+  });
+
   return (
      <RepoContext.Provider value={{ 
       repos, 
@@ -717,6 +761,13 @@ export default function RepoTabsPage() {
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <TabBar repos={repos()} active={active()} onChangeActive={setActive} onClose={closeRepo} onReorder={reorderRepo} />
           <PublishBranchModal />
+          <CommandPalette
+            repos={repos()}
+            activeRepo={activeRepo()}
+            branch={selectedBranchForRepo(activeRepo())}
+            onOpenRepo={changeActiveRepo}
+            goToPage={setActivePage}
+          />
 
           <Header
             repos={repos()}

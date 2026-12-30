@@ -12,6 +12,7 @@ import { notify } from "../../utils/notifications";
 import { useLoading } from "../ui/LoadingContext";
 import UserConfigModal from "../Config/UserConfig";
 import { useApp } from "../../context/AppContext";
+import { onUiRequest } from "../../services/commandPalette";
 import CreatePRDialog from "../PullRequest/CreatePRDialog";
 import { GitProvider } from "../../utils/gitProvider";
 import StashList from "./StashList";
@@ -36,8 +37,9 @@ type Props = {
 const [viewMode, setViewMode] = createSignal<"commits" | "changes">("commits");
 const [sidebarWidth, setSidebarWidth] = createSignal(300);
 
-/** Abre a lista de alterações (usado pela faixa de operação em andamento). */
+/** Abre a lista de alterações (usado pela faixa de operação e pela paleta de comandos). */
 export const showLocalChanges = () => setViewMode("changes");
+export const showCommits = () => setViewMode("commits");
 
 export default function RepoView(props: Props) {
   const minWidth = 200;
@@ -58,6 +60,8 @@ export default function RepoView(props: Props) {
   const [rebaseFrom, setRebaseFrom] = createSignal<CommitActionTarget | null>(null);
   const [revertTarget, setRevertTarget] = createSignal<CommitActionTarget | null>(null);
   const { t } = useApp();
+
+  onUiRequest("repo-config", () => props.repo.path, () => setIsUserConfigOpen(true));
 
   const createBranchFromCommit = async (name: string, type: string, checkout: boolean, commitHash: string) => {
     showLoading(t("commit_actions").create_branch);

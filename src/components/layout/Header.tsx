@@ -35,6 +35,7 @@ import { ShellInfo } from "../../services/terminalService";
 import VulnerabilitiesModal from "../Dashboard/VulnerabilitiesModal";
 import UndoPanel from "../repo/UndoPanel";
 import { autoFetchStatus, markFetched } from "../../services/autoFetchService";
+import { openPalette, registerPaletteCommands, shortcutLabel, type PaletteCommand } from "../../services/commandPalette";
 
 type Props = {
     repos: Repo[];
@@ -379,6 +380,39 @@ export default function Header(props: Props) {
       }
     };
 
+    registerPaletteCommands(() => {
+      const commands: PaletteCommand[] = [
+        { id: "open-repo", label: t('repository').open_repository, icon: "fa-solid fa-folder-plus", run: () => void openRepo() },
+      ];
+      const repoPath = props.active;
+      if (!repoPath) return commands;
+
+      if (!disabledButton()) {
+        commands.push(
+          { id: "fetch", label: t('git').fetch, icon: "fa-solid fa-rotate", keywords: "git " + t('palette').fetch_words, run: () => void doFetch() },
+          { id: "pull", label: t('git').pull, icon: "fa-solid fa-download", keywords: "git " + t('palette').pull_words, run: () => void doPull() },
+          { id: "push", label: isUnpublished() ? t('git').publish : t('git').push, icon: "fa-solid fa-upload", keywords: "git push " + t('palette').push_words, run: () => void doPush() },
+          { id: "new-branch", label: t('git').new_branch, icon: "fa-solid fa-code-branch", keywords: "git checkout", run: () => setOpenModalNewBranch(true) },
+          { id: "undo", label: t('undo').button, icon: "fa-solid fa-rotate-left", keywords: "undo reflog reset", run: () => setShowUndo(true) },
+        );
+      }
+      commands.push({ id: "stash-create", label: t("stash").create, icon: "fa-solid fa-box-archive", keywords: "stash git", run: () => setShowCreateStash(true) });
+      if (currentStashes().length > 0) {
+        commands.push(
+          { id: "stash-apply", label: `Stash: ${t("stash").apply}`, icon: "fa-solid fa-box-open", run: () => void applyLatestStash(false) },
+          { id: "stash-pop", label: `Stash: ${t("stash").pop}`, icon: "fa-solid fa-box-open", keywords: "pop", run: () => void applyLatestStash(true) },
+        );
+      }
+      commands.push(
+        { id: "terminal", label: t('terminal').open_terminal, icon: "fa-solid fa-terminal", keywords: "shell console bash", run: () => void openIntegratedTerminal() },
+        { id: "vscode", label: t('repository').vs_code, icon: "fa-solid fa-code", run: () => void openVsCode(repoPath).catch(error => notify.error(t('error').error, String(error))) },
+        { id: "file-manager", label: t('repository').manager_files, icon: "fa-regular fa-folder-open", keywords: "explorer finder", run: () => void openFileManager(repoPath).catch(error => notify.error(t('error').error, String(error))) },
+        { id: "browser", label: t('repository').browser, icon: "fa-solid fa-globe", keywords: "github azure web", run: () => void openRepositoryBrowser(repoPath).catch(error => notify.error(t('error').error, String(error))) },
+        { id: "vulnerabilities", label: t('vulnerabilities').check, icon: "fa-solid fa-shield-halved", keywords: "audit", run: () => setShowVulnerabilities(true) },
+      );
+      return commands;
+    });
+
     onMount(async () => {
       const plat = platform();
       setPlatform(plat); // "windows", "macos", "linux", etc.
@@ -459,6 +493,16 @@ export default function Header(props: Props) {
             </Show>
 
             <div class="ml-auto flex items-center">
+            <button
+              type="button"
+              class="mr-2 flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-gray-500 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+              title={t('palette').title}
+              aria-label={t('palette').title}
+              onClick={() => openPalette()}
+            >
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <kbd class="whitespace-nowrap font-sans">{shortcutLabel("K")}</kbd>
+            </button>
             <Show when={props.activePage === "dashboard"}>
               <Button class="top-btn" onClick={() => setShowVulnerabilities(true)}>
                 <img src={alertIcon} class="inline h-6" />

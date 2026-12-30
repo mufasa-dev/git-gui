@@ -7,6 +7,7 @@ import { useApp } from "../../context/AppContext";
 import ConfirmModal from "../ui/ConfirmModal";
 import { checkoutRemoteBranch, deleteBranch, deleteRemoteBranch, mergeBranch, pullBranchWithoutCheckout, type MergeMode } from "../../services/gitService";
 import { remoteAuth } from "../../services/remoteAuth";
+import { onUiRequest } from "../../services/commandPalette";
 import MergeBranchModal from "./MergeBranchModal";
 import BranchCleanupModal from "./BranchCleanupModal";
 
@@ -317,6 +318,13 @@ export default function BranchList(props: Props) {
       hideLoading();
     }
   }
+
+  // Pedidos vindos da paleta de comandos.
+  onUiRequest("branch-cleanup", () => props.repoPath, () => setCleanupOpen(true));
+  onUiRequest("checkout", () => props.repoPath, ({ branch, remote }) => {
+    if (remote) void checkoutRemote(branch);
+    else props.onActivateBranch?.(branch);
+  });
 
   const hideContextMenu = () => {
     setMenuVisible(false);

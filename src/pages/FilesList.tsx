@@ -19,6 +19,7 @@ import ConfirmModal from "../components/ui/ConfirmModal";
 import { copyWorktreeEntries, deleteWorktreeEntries, moveWorktreeEntries, renameWorktreeEntry } from "../services/fileOpsService";
 import { openFileManager } from "../services/openService";
 import { notify } from "../utils/notifications";
+import { onUiRequest } from "../services/commandPalette";
 
 /** Arquivos copiados/recortados pelo menu de contexto (fica valendo ao trocar de tela). */
 const [fileClipboard, setFileClipboard] = createSignal<{ repo: string; paths: string[]; mode: "copy" | "cut" } | null>(null);
@@ -456,6 +457,17 @@ export default function FileList(props: {
     setSidebarMode("search");
     setSearchFocusNonce((value) => value + 1);
   };
+
+  // Pedidos vindos da paleta de comandos.
+  onUiRequest("search-code", repoPath, openSearch);
+  onUiRequest("open-file", repoPath, ({ path }) => {
+    if (!confirmLeaveEditor()) return;
+    batch(() => {
+      setShowHistory(false);
+      setReveal(null);
+    });
+    void openFile(path);
+  });
 
   // Ctrl+Shift+F abre a pesquisa no conteúdo, como no VS Code.
   onMount(() => {

@@ -1759,5 +1759,24 @@
     "done": "Rebase concluído. Dá para voltar atrás no painel Desfazer.",
     "done_published": "Rebase concluído. Como havia commits já enviados, o próximo push precisa ser forçado, sem fazer pull antes.",
     "conflict": "O rebase parou com conflitos. Resolva os arquivos em Alterações e depois clique em Continuar."
+  },
+  "palette": {
+    "title": "Paleta de comandos",
+    "placeholder": "Buscar arquivos, branches, repositórios e comandos",
+    "all": "Tudo",
+    "branches": "Branches",
+    "commands": "Comandos",
+    "recent": "Recentes",
+    "switch_branch": "Trocar para esta branch",
+    "checkout_remote": "Baixar e trocar para esta branch",
+    "go_to": "Ir para {{page}}",
+    "close_tab": "Fechar aba do repositório",
+    "home": "Ir para a tela inicial",
+    "hint_move": "navegar",
+    "hint_run": "executar",
+    "hint_filter": "trocar filtro",
+    "fetch_words": "buscar atualizar remoto",
+    "pull_words": "baixar puxar atualizar",
+    "push_words": "enviar subir publicar"
   }
 }

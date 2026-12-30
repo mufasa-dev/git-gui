@@ -1759,5 +1759,24 @@
     "done": "Rebase completed. You can go back in the Undo panel.",
     "done_published": "Rebase completed. Since some commits were already pushed, the next push must be forced, without pulling first.",
     "conflict": "The rebase stopped with conflicts. Resolve the files in Changes, then click Continue."
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search files, branches, repositories and commands",
+    "all": "All",
+    "branches": "Branches",
+    "commands": "Commands",
+    "recent": "Recent",
+    "switch_branch": "Switch to this branch",
+    "checkout_remote": "Check out this remote branch",
+    "go_to": "Go to {{page}}",
+    "close_tab": "Close repository tab",
+    "home": "Go to the home screen",
+    "hint_move": "navigate",
+    "hint_run": "run",
+    "hint_filter": "change filter",
+    "fetch_words": "update remote refresh",
+    "pull_words": "download update",
+    "push_words": "upload send publish"
   }
 }

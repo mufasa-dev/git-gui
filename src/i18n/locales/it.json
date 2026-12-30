@@ -1759,5 +1759,24 @@
     "done": "Rebase completato. Puoi tornare indietro dal pannello Annulla.",
     "done_published": "Rebase completato. Poiché c'erano commit già inviati, il prossimo push dovrà essere forzato, senza fare prima il pull.",
     "conflict": "Il rebase si è fermato con conflitti. Risolvi i file in Modifiche, poi fai clic su Continua."
+  },
+  "palette": {
+    "title": "Tavolozza dei comandi",
+    "placeholder": "Cerca file, branch, repository e comandi",
+    "all": "Tutto",
+    "branches": "Branch",
+    "commands": "Comandi",
+    "recent": "Recenti",
+    "switch_branch": "Passa a questo branch",
+    "checkout_remote": "Scarica e passa a questo branch",
+    "go_to": "Vai a {{page}}",
+    "close_tab": "Chiudi scheda del repository",
+    "home": "Vai alla schermata iniziale",
+    "hint_move": "naviga",
+    "hint_run": "esegui",
+    "hint_filter": "cambia filtro",
+    "fetch_words": "aggiorna remoto",
+    "pull_words": "scarica aggiorna",
+    "push_words": "invia carica pubblica"
   }
 }
