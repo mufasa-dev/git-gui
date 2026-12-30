@@ -34,6 +34,7 @@ import { createTerminal, loadShells } from "../Terminal/terminalStore";
 import { ShellInfo } from "../../services/terminalService";
 import VulnerabilitiesModal from "../Dashboard/VulnerabilitiesModal";
 import UndoPanel from "../repo/UndoPanel";
+import { autoFetchStatus, markFetched } from "../../services/autoFetchService";
 
 type Props = {
     repos: Repo[];
@@ -270,6 +271,7 @@ export default function Header(props: Props) {
         }
 
         await fetchRepo(repoPath, "origin", tokenToSend, provider());
+        markFetched(repoPath);
         notify.success('Git Fetch', `Fetch realizado com sucesso!`);
         await props.refreshBranches(repoPath);
       } catch (err) {
@@ -295,6 +297,15 @@ export default function Header(props: Props) {
         hideLoading();
       }
     }
+
+    /** Dica do botão Fetch: quando foi o último e se o automático está falhando. */
+    const fetchHint = () => {
+      const status = props.active ? autoFetchStatus(props.active) : undefined;
+      if (!status) return undefined;
+      if (status.error) return `${t('auto_fetch').last_failed}\n${status.error}`;
+      const time = new Date(status.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return t('auto_fetch').last_at.replace('{{time}}', time);
+    };
 
     const disabledButton = () => {
       return pushing() || pulling() || fetching();
@@ -381,7 +392,7 @@ export default function Header(props: Props) {
           </Button>
           <Show when={props.active}>
             <Show when={props.activePage === "commits"}>
-              <Button class="top-btn" onClick={async () => { await doFetch()}} disabled={disabledButton()}>
+              <Button class="top-btn" onClick={async () => { await doFetch()}} disabled={disabledButton()} title={fetchHint()}>
                 <img src={fetchIcon} class="inline h-6" />
                 <small>{fetching() ? " Atualizando..." : " " + t('git').fetch}</small>
               </Button>

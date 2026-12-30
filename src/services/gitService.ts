@@ -231,6 +231,7 @@ export async function pushRepo(
   provider?: string,
   forceWithLease: boolean = false
 ): Promise<string> {
+  await waitForBackgroundFetch(repoPath);
   return await invoke("push_repo", { path: repoPath, remote, branch, token, provider, forceWithLease });
 }
 
@@ -241,6 +242,7 @@ export function isPushRejected(error: unknown): boolean {
 }
 
 export async function pull(repoPath: string, branch: string, token?: string, provider?: string): Promise<GitPullResult> {
+  await waitForBackgroundFetch(repoPath);
   try {
     const result = await invoke<GitPullResult>("git_pull", { repoPath, branch, token, provider  });
     return result;
@@ -255,6 +257,7 @@ export async function pullBranchWithoutCheckout(
   token?: string,
   provider?: string,
 ): Promise<string> {
+  await waitForBackgroundFetch(repoPath);
   return await invoke<string>("pull_branch_without_checkout", { repoPath, branch, token, provider });
 }
 
@@ -266,8 +269,32 @@ export async function configPullMode(repoPath: string, mode: "merge" | "rebase" 
   }
 }
 
-export async function fetchRepo(path: string, remote: string, token?: string, provider?: string): Promise<string> {
-  return await invoke("fetch_repo", { repoPath: path, remote, token, provider });
+/** Fetch automático em andamento, por repositório. */
+const backgroundFetches = new Map<string, Promise<unknown>>();
+
+/** Dois comandos de rede ao mesmo tempo disputam as mesmas referências e um deles falha. */
+async function waitForBackgroundFetch(repoPath: string) {
+  await backgroundFetches.get(repoPath)?.catch(() => undefined);
+}
+
+export async function fetchRepo(
+  path: string,
+  remote: string,
+  token?: string,
+  provider?: string,
+  options: { prune?: boolean; background?: boolean } = {},
+): Promise<string> {
+  const run = () => invoke<string>("fetch_repo", {
+    repoPath: path, remote, token, provider,
+    prune: options.prune ?? false,
+    background: options.background ?? false,
+  });
+  await waitForBackgroundFetch(path);
+  if (!options.background) return await run();
+
+  const promise = run().finally(() => backgroundFetches.delete(path));
+  backgroundFetches.set(path, promise);
+  return await promise;
 }
 
 export async function createBranch(branchName: string, branchType: string, checkout: boolean, baseBranch: string, repoPath: string) {
@@ -413,8 +440,92 @@ export async function openPullRequestUrl(path: string, branch: string) {
   return await invoke("open_pull_request", { path, branch });
 }
 
-export async function mergeBranch(repoPath: string, fromBranch: string, toBranch: string) {
-  return await invoke("merge_branch", { repoPath, fromBranch, toBranch });
+/** "default" avança a branch quando dá; "no-ff" sempre cria o commit de merge; "squash" junta tudo num commit. */
+export type MergeMode = "default" | "no-ff" | "squash";
+
+export type MergePreview = {
+  /** Mensagens dos commits que o merge traria, do mais novo para o mais antigo. */
+  subjects: string[];
+  fastForward: boolean;
+};
+
+export async function getMergePreview(repoPath: string, fromBranch: string, toBranch: string): Promise<MergePreview> {
+  return await invoke<MergePreview>("get_merge_preview", { repoPath, fromBranch, toBranch });
+}
+
+export async function mergeBranch(
+  repoPath: string,
+  fromBranch: string,
+  toBranch: string,
+  mode: MergeMode = "default",
+  message?: string,
+): Promise<OperationResult> {
+  return await invoke<OperationResult>("merge_branch", { repoPath, fromBranch, toBranch, mode, message: message ?? null });
+}
+
+export type CleanupBranch = {
+  name: string;
+  sha: string;
+  subject: string;
+  /** Data do último commit, em segundos. */
+  date: number;
+  merged: boolean;
+  /** O conteúdo está na base com outros commits (PR com squash ou rebase). */
+  squashed: boolean;
+  /** A branch remota foi apagada. */
+  gone: boolean;
+  /** Commits que podem se perder se ela for apagada. */
+  uniqueCommits: number;
+};
+
+export type BranchRef = { name: string; sha: string };
+export type BranchRefResult = BranchRef & { error: string | null };
+
+export async function listCleanupBranches(repoPath: string, base?: string): Promise<{ base: string; branches: CleanupBranch[] }> {
+  return await invoke("list_cleanup_branches", { repoPath, base: base ?? null });
+}
+
+export async function deleteBranches(repoPath: string, branches: BranchRef[]): Promise<BranchRefResult[]> {
+  return await invoke("delete_branches", { repoPath, branches });
+}
+
+export async function restoreBranches(repoPath: string, branches: BranchRef[]): Promise<BranchRefResult[]> {
+  return await invoke("restore_branches", { repoPath, branches });
+}
+
+export type RebaseCommit = {
+  hash: string;
+  author: string;
+  date: string;
+  message: string;
+  /** Já está em alguma branch remota. */
+  published: boolean;
+};
+
+export type RebasePlan = {
+  branch: string;
+  head: string;
+  base: string | null;
+  /** Do mais antigo para o mais novo. */
+  commits: RebaseCommit[];
+  dirty: boolean;
+};
+
+export type RebaseStep = { hash: string; action: "pick" | "fixup" | "drop"; message?: string };
+
+/** Commits de `from` (o mais antigo) até o HEAD. */
+export async function getRebasePlan(repoPath: string, from: string): Promise<RebasePlan> {
+  return await invoke<RebasePlan>("get_rebase_plan", { repoPath, from });
+}
+
+/** `steps` vai do mais antigo para o mais novo e contém todos os commits do plano. */
+export async function startInteractiveRebase(
+  repoPath: string,
+  from: string,
+  head: string,
+  steps: RebaseStep[],
+): Promise<OperationResult> {
+  return await invoke<OperationResult>("start_interactive_rebase", { repoPath, from, head, steps });
 }
 
 export type ConflictWorkspace = {
@@ -708,7 +819,7 @@ export async function cherryPickAbort(repoPath: string): Promise<void> {
   await invoke("cherry_pick_abort", { repoPath });
 }
 
-export type OperationKind = "merge" | "rebase" | "cherry-pick" | "revert";
+export type OperationKind = "merge" | "squash" | "rebase" | "cherry-pick" | "revert";
 
 /** Operação do git parada no meio, esperando o usuário continuar ou abortar. */
 export type OperationInfo = {
@@ -730,7 +841,7 @@ export type OperationInfo = {
 };
 
 export type OperationResult = {
-  status: "done" | "conflict" | "empty" | "stopped";
+  status: "done" | "conflict" | "empty" | "stopped" | "up-to-date";
   conflictedFiles: string[];
 };
 

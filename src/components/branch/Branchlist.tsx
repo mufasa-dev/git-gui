@@ -5,11 +5,10 @@ import { notify } from "../../utils/notifications";
 import { useLoading } from "../ui/LoadingContext";
 import { useApp } from "../../context/AppContext";
 import ConfirmModal from "../ui/ConfirmModal";
-import { checkoutRemoteBranch, deleteBranch, deleteRemoteBranch, getRemoteUrl, mergeBranch, pullBranchWithoutCheckout, stoppedOnConflict } from "../../services/gitService";
-import { githubService } from "../../services/github";
-import { azureService } from "../../services/azure";
-import { getProviderFromUrl } from "../../utils/gitProvider";
+import { checkoutRemoteBranch, deleteBranch, deleteRemoteBranch, mergeBranch, pullBranchWithoutCheckout, type MergeMode } from "../../services/gitService";
+import { remoteAuth } from "../../services/remoteAuth";
 import MergeBranchModal from "./MergeBranchModal";
+import BranchCleanupModal from "./BranchCleanupModal";
 
 type Props = {
   localTree: TreeNodeMap;
@@ -39,6 +38,7 @@ export default function BranchList(props: Props) {
   const [pointerDragging, setPointerDragging] = createSignal(false);
   const [mergeSource, setMergeSource] = createSignal<string | null>(null);
   const [mergeTarget, setMergeTarget] = createSignal<string | null>(null);
+  const [cleanupOpen, setCleanupOpen] = createSignal(false);
   const { showLoading, hideLoading } = useLoading();
   const [openModalConfirm, setModalConfirmOpen] = createSignal<{ id: string } | null>(null);
   const [modalConfirmTitle, setModalConfirmTitle] = createSignal<string>("");
@@ -111,15 +111,7 @@ export default function BranchList(props: Props) {
     setMergeTarget(targetBranch);
   };
 
-  /** Merge que parou com conflito não é erro: a faixa no topo conduz a partir daqui. */
-  const reportMergeConflict = async () => {
-    if (!(await stoppedOnConflict(props.repoPath))) return false;
-    notify.info("Git Merge", t("operation").started_conflict);
-    await props.refreshBranches(props.repoPath);
-    return true;
-  };
-
-  const confirmMerge = async () => {
+  const confirmMerge = async (mode: MergeMode, message?: string) => {
     const sourceBranch = mergeSource();
     const targetBranch = mergeTarget();
     if (!sourceBranch || !targetBranch) return;
@@ -127,18 +119,22 @@ export default function BranchList(props: Props) {
     setMergeSource(null);
     setMergeTarget(null);
 
+    const fill = (text: string) => text.replace("{{source}}", sourceBranch).replace("{{target}}", targetBranch);
     try {
-      showLoading(`Mesclando ${sourceBranch} em ${targetBranch}...`);
-      await mergeBranch(props.repoPath, sourceBranch, targetBranch);
-      notify.success("Git Merge", `Branch '${sourceBranch}' mesclada com sucesso em '${targetBranch}'!`);
-      await props.refreshBranches(props.repoPath);
+      showLoading(fill(t("merge_options").merging));
+      const result = await mergeBranch(props.repoPath, sourceBranch, targetBranch, mode, message);
+      // Parar com conflito não é erro: a faixa no topo conduz a partir daqui.
+      if (result.status === "conflict") notify.info("Git Merge", t("operation").started_conflict);
+      else if (result.status === "up-to-date") notify.info("Git Merge", fill(t("merge_options").up_to_date));
+      else notify.success("Git Merge", fill(mode === "squash" ? t("merge_options").squash_done : t("merge_options").done));
     } catch (err: unknown) {
-      if (await reportMergeConflict()) return;
       const errorMessage = typeof err === "string" ? err : String(err);
-      notify.error("Erro ao mesclar branches", errorMessage);
+      notify.error(t("merge_options").failed, errorMessage);
       console.error("Erro Git Merge:", errorMessage);
     } finally {
       hideLoading();
+      // Mesmo com erro o checkout do destino pode ter acontecido.
+      await props.refreshBranches(props.repoPath);
     }
   };
 
@@ -151,21 +147,10 @@ export default function BranchList(props: Props) {
 
     if (isNotActiveBranch) {
       items.push({ 
-        label: "Merge em " + props.activeBranch, 
-        action: async () => {
-          try {
-            showLoading(`Mesclando ${branch} em ${props.activeBranch}...`);
-            await mergeBranch(props.repoPath, branch, props.activeBranch!);
-            notify.success('Git Merge', `Branch '${branch}' mesclada com sucesso em '${props.activeBranch}'!`);
-            await props.refreshBranches(props.repoPath!);
-          } catch (err: unknown) {
-            if (await reportMergeConflict()) return;
-            const errorMessage = typeof err === 'string' ? err : String(err);
-            notify.error('Erro ao mesclar branches', errorMessage);
-            console.error("Erro Git Merge:", errorMessage);
-          } finally {
-            hideLoading();
-          }
+        label: t("merge_options").merge_into.replace("{{target}}", props.activeBranch ?? "") + "...",
+        action: () => {
+          setMergeSource(branch);
+          setMergeTarget(props.activeBranch ?? null);
         }
       });
       items.push({
@@ -316,16 +301,7 @@ export default function BranchList(props: Props) {
     return fullBranchPath.split('/').pop() || '';
   }
 
-  const getRemoteAuth = async () => {
-    const remoteUrl = await getRemoteUrl(props.repoPath);
-    const provider = remoteUrl ? getProviderFromUrl(remoteUrl) : "unknown";
-    const token = provider === "azure"
-      ? await azureService.getToken() || ""
-      : provider === "github"
-        ? await githubService.getToken() || ""
-        : "";
-    return { provider, token };
-  };
+  const getRemoteAuth = () => remoteAuth(props.repoPath);
 
   const checkoutRemote = async (branch: string) => {
     try {
@@ -353,8 +329,9 @@ export default function BranchList(props: Props) {
   return (
     <div class="space-y-3">
       <div class="border-t border-gray-300 dark:border-gray-700">
+        <div class="flex items-center border-b border-gray-300 dark:border-gray-700">
         <button
-          class="flex items-center w-full px-2 py-2 cursor-pointer text-left bg-transparent border-b border-gray-300 dark:border-gray-700 shadow-none"
+          class="flex min-w-0 flex-1 items-center px-2 py-2 cursor-pointer text-left bg-transparent shadow-none"
           onClick={() => setOpenBranch(!openBranch())}
         >
           <i class="fa fa-laptop text-blue-500 mr-2"></i>
@@ -362,6 +339,16 @@ export default function BranchList(props: Props) {
           <span class="ml-2 text-[10px] rounded-full px-1.5 py-0.5 bg-blue-500/20 text-blue-600 dark:text-blue-300">{props.localBranchCount}</span>
           <i class={`fa-solid ml-auto text-xs ${openBranch() ? "fa-angle-down" : "fa-angle-right"}`}></i>
         </button>
+        <button
+          type="button"
+          class="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200 hover:text-blue-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-blue-300"
+          title={t("branch_cleanup").button_hint}
+          aria-label={t("branch_cleanup").button_hint}
+          onClick={() => setCleanupOpen(true)}
+        >
+          <i class="fa-solid fa-broom text-xs"></i>
+        </button>
+        </div>
         <Show when={openBranch()}>
           <div class="pr-2 mt-1">
             <TreeView
@@ -433,7 +420,15 @@ export default function BranchList(props: Props) {
           />
       </Show>
 
+      <BranchCleanupModal
+        open={cleanupOpen()}
+        repoPath={props.repoPath}
+        onClose={() => setCleanupOpen(false)}
+        onChanged={() => props.refreshBranches(props.repoPath)}
+      />
+
       <MergeBranchModal
+        repoPath={props.repoPath}
         open={mergeSource() !== null && mergeTarget() !== null}
         sourceBranch={mergeSource() ?? ""}
         targetBranch={mergeTarget() ?? ""}

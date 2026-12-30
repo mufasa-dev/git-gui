@@ -300,6 +300,9 @@ pub async fn push_repo(
     let mut args = vec!["push", "-u"];
     if force_with_lease.unwrap_or(false) {
         args.push("--force-with-lease");
+        // O lease sozinho confia na referência remota local, que o fetch automático
+        // atualiza sem o usuário ver. Este exige que o remoto já tenha sido integrado aqui.
+        args.push("--force-if-includes");
     }
     args.push(&remote_name);
     args.push(&branch_name);
@@ -415,22 +418,41 @@ pub async fn pull_branch_without_checkout(
     Err(stderr.to_string())
 }
 
+const BACKGROUND_FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+
 #[tauri::command]
 pub async fn fetch_repo(
     repo_path: String,
     remote: String,
     token: Option<String>,
     provider: Option<String>,
+    // Remove as referências de branches que não existem mais no remoto.
+    prune: Option<bool>,
+    // Fetch automático: desiste sozinho se a rede não responder.
+    background: Option<bool>,
 ) -> Result<String, String> {
+    let background = background.unwrap_or(false);
     let mut cmd = git_command_async(&repo_path);
     cmd = configure_git_auth_async(cmd, token, provider);
+    if background {
+        // Sem limpeza do repositório no meio do trabalho do usuário.
+        cmd.args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
+        cmd.kill_on_drop(true);
+    }
 
-    let output = cmd
-        .arg("fetch")
-        .arg(&remote)
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
+    cmd.arg("fetch");
+    if prune.unwrap_or(false) {
+        cmd.arg("--prune");
+    }
+    cmd.arg(&remote);
+    let output = if background {
+        tokio::time::timeout(BACKGROUND_FETCH_TIMEOUT, cmd.output())
+            .await
+            .map_err(|_| "O remoto demorou demais para responder.".to_string())?
+    } else {
+        cmd.output().await
+    }
+    .map_err(|e| e.to_string())?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
 
@@ -609,5 +631,38 @@ mod unpublished_tests {
         assert_eq!(feature["ahead"], 0);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod force_push_tests {
+    use super::super::operation::tests::TestRepo;
+    use super::*;
+
+    #[test]
+    fn force_push_refuses_commits_seen_only_by_background_fetch() {
+        let remote = TestRepo::new();
+        remote.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+        let repo = TestRepo::new();
+        repo.git(&["remote", "add", "origin", remote.path()]);
+        repo.git(&["fetch", "-q", "origin"]);
+        repo.git(&["checkout", "-q", "-B", "main", "origin/main"]);
+        repo.commit("b.txt", "meu", "meu");
+        let push = |force| {
+            tauri::async_runtime::block_on(push_repo(
+                repo.path().to_string(), None, Some("main".into()), None, None, Some(force),
+            ))
+        };
+        push(false).unwrap();
+        // Reescrever o que já é meu: permitido.
+        repo.git(&["commit", "-q", "--amend", "-m", "meu 2"]);
+        push(true).unwrap();
+        // Alguém envia um commit e o fetch automático roda: o push forçado precisa recusar.
+        remote.git(&["reset", "-q", "--hard"]);
+        let other = remote.commit("c.txt", "outro", "de outra pessoa");
+        repo.git(&["commit", "-q", "--amend", "-m", "meu 3"]);
+        tauri::async_runtime::block_on(fetch_repo(repo.path().to_string(), "origin".into(), None, None, None, Some(true))).unwrap();
+        assert!(push(true).unwrap_err().contains("rejected"));
+        assert_eq!(remote.git(&["rev-parse", "main"]), other);
     }
 }

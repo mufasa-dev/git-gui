@@ -6,6 +6,7 @@ import { getGravatarUrl } from "../../services/gravatarService";
 import { openBrowser } from "../../services/openService";
 import { notify } from "../../utils/notifications";
 import { useApp } from "../../context/AppContext";
+import { AUTO_FETCH_OPTIONS, autoFetchMinutes, setAutoFetchMinutes } from "../../services/autoFetchService";
 
 interface UserConfigModalProps {
   repoPath: string;
@@ -17,7 +18,7 @@ interface UserConfigModalProps {
 export default function UserConfigModal(props: UserConfigModalProps) {
   const { showLoading, hideLoading } = useLoading();
   
-  const [activeTab, setActiveTab] = createSignal<"user" | "merge">("user");
+  const [activeTab, setActiveTab] = createSignal<"user" | "merge" | "fetch">("user");
   const [currentMode, setCurrentMode] = createSignal<"merge" | "rebase" | "ff" | null>(null);
   
   const [name, setName] = createSignal("");
@@ -129,6 +130,16 @@ export default function UserConfigModal(props: UserConfigModalProps) {
         >
           🔀 {t('merge').merge_strategy}
         </button>
+        <button 
+          onClick={() => setActiveTab("fetch")}
+          class={`px-4 py-2 text-sm font-medium transition-colors rounded-t-xl ${
+            activeTab() === "fetch" 
+            ? "dark:text-white dark:bg-gray-800" 
+            : "text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+          }`}
+        >
+          🔄 {t('auto_fetch').title}
+        </button>
       </div>
 
       <div>
@@ -185,6 +196,33 @@ export default function UserConfigModal(props: UserConfigModalProps) {
                  <button onClick={handleSaveUser} class="px-6 py-1.5 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 transition-colors">{t('auth').save_profile}</button>
               </div>
             </div>
+          </div>
+        </Show>
+
+        {/* CONTEÚDO: FETCH AUTOMÁTICO */}
+        <Show when={activeTab() === "fetch"}>
+          <div class="space-y-4 p-4">
+            <p class="text-sm">{t('auto_fetch').description}</p>
+            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label={t('auto_fetch').title}>
+              <For each={AUTO_FETCH_OPTIONS}>
+                {(value) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={autoFetchMinutes() === value}
+                    class="rounded-lg border px-4 py-2 text-sm font-semibold transition-colors"
+                    classList={{
+                      "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300": autoFetchMinutes() === value,
+                      "border-gray-200 hover:border-blue-300 dark:border-gray-700 dark:hover:border-blue-700": autoFetchMinutes() !== value,
+                    }}
+                    onClick={() => void setAutoFetchMinutes(value).catch((err) => notify.error(t('error').error, String(err)))}
+                  >
+                    {value === 0 ? t('auto_fetch').off : t('auto_fetch').every.replace('{{minutes}}', String(value))}
+                  </button>
+                )}
+              </For>
+            </div>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{t('auto_fetch').scope}</p>
           </div>
         </Show>
 

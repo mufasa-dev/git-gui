@@ -12,7 +12,7 @@ use std::path::Path;
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationInfo {
-    /// "merge", "rebase", "cherry-pick" ou "revert".
+    /// "merge", "squash", "rebase", "cherry-pick" ou "revert".
     pub kind: String,
     pub conflicted_files: Vec<String>,
     /// Passo atual e total (só no rebase).
@@ -40,7 +40,7 @@ pub struct OperationResult {
 }
 
 impl OperationResult {
-    fn new(status: &str, conflicted_files: Vec<String>) -> Self {
+    pub(crate) fn new(status: &str, conflicted_files: Vec<String>) -> Self {
         Self { status: status.to_string(), conflicted_files }
     }
 }
@@ -99,19 +99,60 @@ fn nothing_staged(repo: &Repository) -> bool {
 
 fn prepared_message(git_dir: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(git_dir.join("MERGE_MSG")).ok()?;
-    let message = raw
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let message = message.trim();
-    (!message.is_empty()).then(|| message.to_string())
+    let message = strip_comments(&raw);
+    (!message.is_empty()).then_some(message)
 }
 
-fn read_operation(repo_path: &str) -> Result<Option<OperationInfo>, String> {
+fn strip_comments(raw: &str) -> String {
+    raw.lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// Quantos commits o rebase já alcançou e o total. Lê as listas em vez de `msgnum`/`end`
+/// porque esses também contam as linhas `exec` (ver `commands::rebase`).
+fn rebase_progress(dir: &Path) -> Option<(usize, usize)> {
+    let commits = |name: &str| {
+        std::fs::read_to_string(dir.join(name)).ok().map(|text| {
+            text.lines()
+                .filter(|line| {
+                    let command = line.split_whitespace().next().unwrap_or("#");
+                    !command.starts_with('#')
+                        && !matches!(command, "exec" | "x" | "label" | "l" | "reset" | "t" | "update-ref" | "u" | "noop" | "break" | "b")
+                })
+                .count()
+        })
+    };
+    let done = commits("done")?;
+    let total = done + commits("git-rebase-todo").unwrap_or(0);
+    (done > 0).then_some((done, total))
+}
+
+/// `git merge --squash` não deixa MERGE_HEAD: o único sinal é a mensagem preparada
+/// junto de conflitos ou de mudanças no stage ainda sem commit.
+fn squash_message(repo: &Repository) -> Option<String> {
+    if repo.state() != RepositoryState::Clean {
+        return None;
+    }
+    let raw = std::fs::read_to_string(repo.path().join("SQUASH_MSG")).ok()?;
+    let pending = conflicts(repo).map(|files| !files.is_empty()).unwrap_or(false) || !nothing_staged(repo);
+    pending.then(|| strip_comments(&raw)).filter(|message| !message.is_empty())
+}
+
+pub(crate) fn pending_squash_message(repo_path: &str) -> Option<String> {
+    squash_message(&Repository::open(repo_path).ok()?)
+}
+
+pub(crate) fn read_operation(repo_path: &str) -> Result<Option<OperationInfo>, String> {
     let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
-    let Some((kind, sequence)) = operation_kind(&repo) else {
-        return Ok(None);
+    let squash = squash_message(&repo);
+    let (kind, sequence) = match operation_kind(&repo) {
+        Some(found) => found,
+        None if squash.is_some() => ("squash", false),
+        None => return Ok(None),
     };
     let git_dir = repo.path();
 
@@ -127,6 +168,9 @@ fn read_operation(repo_path: &str) -> Result<Option<OperationInfo>, String> {
         };
         step = read_trimmed(&dir.join(step_file)).and_then(|value| value.parse().ok());
         total = read_trimmed(&dir.join(total_file)).and_then(|value| value.parse().ok());
+        if let Some((current, all)) = rebase_progress(&dir) {
+            (step, total) = (Some(current), Some(all));
+        }
         // "detached HEAD" quando o rebase não partiu de uma branch.
         branch = read_trimmed(&dir.join("head-name"))
             .and_then(|name| name.strip_prefix("refs/heads/").map(str::to_string));
@@ -164,14 +208,18 @@ fn read_operation(repo_path: &str) -> Result<Option<OperationInfo>, String> {
                 .unwrap_or_default()
                 .to_string()
         }),
-        message: if kind == "rebase" { None } else { prepared_message(git_dir) },
+        message: match kind {
+            "rebase" => None,
+            "squash" => squash,
+            _ => prepared_message(git_dir),
+        },
         can_skip: sequence || (empty && kind != "merge"),
         empty,
         conflicted_files,
     }))
 }
 
-fn run_git(repo_path: &str, args: &[&str]) -> Result<(bool, String), String> {
+pub(crate) fn run_git(repo_path: &str, args: &[&str]) -> Result<(bool, String), String> {
     let output = git_command(repo_path)
         .args(args)
         // `--continue` abriria o editor de mensagem; "true" aceita a mensagem como está.
@@ -196,7 +244,7 @@ fn nothing_to_commit(text: &str) -> bool {
 }
 
 /// Confere em que pé o repositório ficou depois de um comando.
-fn outcome(repo_path: &str, (success, text): (bool, String)) -> Result<OperationResult, String> {
+pub(crate) fn outcome(repo_path: &str, (success, text): (bool, String)) -> Result<OperationResult, String> {
     match read_operation(repo_path)? {
         Some(info) if !info.conflicted_files.is_empty() => {
             Ok(OperationResult::new("conflict", info.conflicted_files))
@@ -217,13 +265,23 @@ fn require_operation(repo_path: &str, expected: &str) -> Result<OperationInfo, S
     }
 }
 
-fn continue_blocking(repo_path: &str, kind: &str, message: Option<String>) -> Result<OperationResult, String> {
+pub(crate) fn continue_blocking(repo_path: &str, kind: &str, message: Option<String>) -> Result<OperationResult, String> {
     let info = require_operation(repo_path, kind)?;
     if !info.conflicted_files.is_empty() {
         return Ok(OperationResult::new("conflict", info.conflicted_files));
     }
     if info.empty && matches!(kind, "cherry-pick" | "revert") && info.commit_sha.is_some() {
         return Ok(OperationResult::new("empty", vec![]));
+    }
+
+    if kind == "squash" {
+        // Não existe `git merge --squash --continue`: um commit comum conclui.
+        let message = message
+            .filter(|text| !text.trim().is_empty())
+            .or(info.message)
+            .unwrap_or_default();
+        let result = run_git(repo_path, &["commit", "-m", &message])?;
+        return outcome(repo_path, result);
     }
 
     // No rebase cada commit mantém a própria mensagem.
@@ -238,18 +296,28 @@ fn continue_blocking(repo_path: &str, kind: &str, message: Option<String>) -> Re
     outcome(repo_path, result)
 }
 
-fn skip_blocking(repo_path: &str, kind: &str) -> Result<OperationResult, String> {
+pub(crate) fn skip_blocking(repo_path: &str, kind: &str) -> Result<OperationResult, String> {
     if !require_operation(repo_path, kind)?.can_skip {
         return Err("Esta operação não permite pular o commit atual.".to_string());
+    }
+    if kind == "rebase" {
+        super::rebase::prepare_skip(repo_path)?;
     }
     let result = run_git(repo_path, &[kind, "--skip"])?;
     outcome(repo_path, result)
 }
 
-fn abort_blocking(repo_path: &str, kind: &str) -> Result<(), String> {
+pub(crate) fn abort_blocking(repo_path: &str, kind: &str) -> Result<(), String> {
     require_operation(repo_path, kind)?;
-    let (success, text) = run_git(repo_path, &[kind, "--abort"])?;
-    if success { Ok(()) } else { Err(text) }
+    let args: &[&str] = if kind == "squash" { &["reset", "--merge"] } else { &[kind, "--abort"] };
+    let (success, text) = run_git(repo_path, args)?;
+    if !success {
+        return Err(text);
+    }
+    if kind == "squash" {
+        clear_squash_message(repo_path);
+    }
+    Ok(())
 }
 
 fn revert_blocking(repo_path: &str, hash: &str, mainline: Option<u32>) -> Result<OperationResult, String> {
@@ -288,7 +356,13 @@ fn revert_blocking(repo_path: &str, hash: &str, mainline: Option<u32>) -> Result
     resolved
 }
 
-async fn blocking<T, F>(task: F) -> Result<T, String>
+pub(crate) fn clear_squash_message(repo_path: &str) {
+    if let Ok(repo) = Repository::open(repo_path) {
+        let _ = std::fs::remove_file(repo.path().join("SQUASH_MSG"));
+    }
+}
+
+pub(crate) async fn blocking<T, F>(task: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -334,17 +408,17 @@ pub async fn revert_commit(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-    struct TestRepo(PathBuf);
+    pub(crate) struct TestRepo(pub(crate) PathBuf);
 
     impl TestRepo {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let id = NEXT.fetch_add(1, Ordering::SeqCst);
             let dir = std::env::temp_dir().join(format!("devbrook-op-{}-{id}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
@@ -362,42 +436,42 @@ mod tests {
             repo.commit("a.txt", "base\n", "base");
             repo
         }
-        fn path(&self) -> &str {
+        pub(crate) fn path(&self) -> &str {
             self.0.to_str().unwrap()
         }
-        fn git(&self, args: &[&str]) -> String {
+        pub(crate) fn git(&self, args: &[&str]) -> String {
             let (ok, text) = run_git(self.path(), args).unwrap();
             assert!(ok, "git {args:?}: {text}");
             text
         }
         /// Para comandos que devem parar com conflito.
-        fn git_fails(&self, args: &[&str]) {
+        pub(crate) fn git_fails(&self, args: &[&str]) {
             assert!(!run_git(self.path(), args).unwrap().0, "git {args:?} deveria falhar");
         }
-        fn write(&self, file: &str, text: &str) {
+        pub(crate) fn write(&self, file: &str, text: &str) {
             std::fs::write(self.0.join(file), text).unwrap();
         }
-        fn read(&self, file: &str) -> String {
+        pub(crate) fn read(&self, file: &str) -> String {
             std::fs::read_to_string(self.0.join(file)).unwrap()
         }
-        fn commit(&self, file: &str, text: &str, message: &str) -> String {
+        pub(crate) fn commit(&self, file: &str, text: &str, message: &str) -> String {
             self.write(file, text);
             self.git(&["add", "."]);
             self.git(&["commit", "-q", "-m", message]);
             self.git(&["rev-parse", "HEAD"])
         }
-        fn resolve(&self, file: &str, text: &str) {
+        pub(crate) fn resolve(&self, file: &str, text: &str) {
             self.write(file, text);
             self.git(&["add", file]);
         }
-        fn subject(&self) -> String {
+        pub(crate) fn subject(&self) -> String {
             self.git(&["log", "-1", "--format=%s"])
         }
-        fn operation(&self) -> Option<OperationInfo> {
+        pub(crate) fn operation(&self) -> Option<OperationInfo> {
             read_operation(self.path()).unwrap()
         }
         /// `feature` com dois commits que conflitam com a `main`.
-        fn diverged(&self) {
+        pub(crate) fn diverged(&self) {
             self.git(&["checkout", "-q", "-b", "feature"]);
             self.commit("a.txt", "feature 1\n", "feature 1");
             self.commit("a.txt", "feature 2\n", "feature 2");

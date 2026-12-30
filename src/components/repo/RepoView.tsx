@@ -18,6 +18,7 @@ import StashList from "./StashList";
 import TagList from "./TagList";
 import CreateTagModal from "./CreateTagModal";
 import { CherryPickModal, CommitActionTarget, RevertCommitModal } from "../commits/CommitActionModals";
+import InteractiveRebaseModal from "../commits/InteractiveRebaseModal";
 import NewBranchModal from "../branch/NewBranchModal";
 import { ensureBranchPublished } from "../branch/PublishBranchModal";
 
@@ -54,6 +55,7 @@ export default function RepoView(props: Props) {
   const [tagTargetCommit, setTagTargetCommit] = createSignal<string | null>(null);
   const [branchFromCommit, setBranchFromCommit] = createSignal<CommitActionTarget | null>(null);
   const [cherryPickCommit, setCherryPickCommit] = createSignal<CommitActionTarget | null>(null);
+  const [rebaseFrom, setRebaseFrom] = createSignal<CommitActionTarget | null>(null);
   const [revertTarget, setRevertTarget] = createSignal<CommitActionTarget | null>(null);
   const { t } = useApp();
 
@@ -323,6 +325,7 @@ export default function RepoView(props: Props) {
           onCreateBranch={setBranchFromCommit}
           onCherryPick={setCherryPickCommit}
           onRevert={setRevertTarget}
+          onInteractiveRebase={setRebaseFrom}
         />
       )}
       {viewMode() === "changes" && <LocalChanges repo={props.repo}/>}
@@ -363,6 +366,14 @@ export default function RepoView(props: Props) {
         currentBranch={props.repo.activeBranch || ""}
         commit={cherryPickCommit()}
         onClose={() => setCherryPickCommit(null)}
+        onChanged={() => props.refreshBranches(props.repo.path)}
+        onResolveConflicts={() => setViewMode("changes")}
+      />
+
+      <InteractiveRebaseModal
+        repoPath={props.repo.path}
+        from={rebaseFrom()}
+        onClose={() => setRebaseFrom(null)}
         onChanged={() => props.refreshBranches(props.repo.path)}
         onResolveConflicts={() => setViewMode("changes")}
       />

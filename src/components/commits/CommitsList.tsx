@@ -37,6 +37,8 @@ type Props = {
   onCreateBranch?: (commit: CommitActionTarget) => void;
   onCherryPick?: (commit: CommitActionTarget) => void;
   onRevert?: (commit: CommitActionTarget) => void;
+  /** Só oferecido na branch em checkout, que é a que o rebase altera. */
+  onInteractiveRebase?: (commit: CommitActionTarget) => void;
 }
 
 export default function CommitsList(props: Props) {
@@ -365,6 +367,9 @@ export default function CommitsList(props: Props) {
     }
     if (props.onRevert) {
       items.push({ label: t("commit_actions").revert_here, icon: "fa-solid fa-rotate-left", action: () => props.onRevert?.(target) });
+    }
+    if (props.onInteractiveRebase && props.branch === props.repo.activeBranch) {
+      items.push({ label: t("rebase_i").menu, icon: "fa-solid fa-list-ol", action: () => props.onInteractiveRebase?.(target) });
     }
     if (props.onCreateTag) {
       items.push({

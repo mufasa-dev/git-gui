@@ -23,6 +23,7 @@ const POLL_INTERVAL = 4000;
 
 const NAMES: Record<OperationKind, string> = {
   merge: "Merge",
+  squash: "Merge squash",
   rebase: "Rebase",
   "cherry-pick": "Cherry-pick",
   revert: "Revert",

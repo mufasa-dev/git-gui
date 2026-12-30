@@ -3,6 +3,7 @@ import { getRepositorySnapshot, getRepositoriesChangeCounts, getRepositoryStatus
 import TabBar from "../components/ui/TabBar";
 import RepoView, { showLocalChanges } from "../components/repo/RepoView";
 import { OperationBanner } from "../components/repo/OperationBanner";
+import { useAutoFetch } from "../services/autoFetchService";
 import { Repo } from "../models/Repo.model";
 import RepoContext, { CommitDraft } from "../context/RepoContext";
 
@@ -574,6 +575,15 @@ export default function RepoTabsPage() {
   async function refreshBranches(repoPath: string) {
     await requestRefresh(repoPath, "all", 0);
   }
+
+  useAutoFetch({
+    repoPath: () => {
+      const repo = repos().find(item => item.path === active());
+      return repo && !repo.pending ? repo.path : null;
+    },
+    isBusy: (repoPath) => busyRepos.has(repoPath),
+    onFetched: (repoPath) => scheduleRefresh(repoPath, "refs", 0),
+  });
 
   let previousActive: string | null = null;
   createEffect(() => {

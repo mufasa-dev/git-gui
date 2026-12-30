@@ -36,6 +36,20 @@ export async function loadActiveRepo(): Promise<string | null> {
   return active ?? null;
 }
 
+const AUTO_FETCH_KEY = "autoFetchMinutes";
+
+/** Intervalo do fetch automático em minutos (0 = desligado). */
+export async function saveAutoFetchMinutes(minutes: number) {
+  if (!store) await initStore();
+  await store.set(AUTO_FETCH_KEY, minutes);
+  await store.save();
+}
+
+export async function loadAutoFetchMinutes(): Promise<number | null> {
+  if (!store) await initStore();
+  return (await store.get<number>(AUTO_FETCH_KEY)) ?? null;
+}
+
 // ── Dashboards multi-projeto ───────────────────────────────────────────────
 const MULTI_DASHBOARDS_KEY = "multiDashboards";
 const ACTIVE_MULTI_DASHBOARD_KEY = "activeMultiDashboard";
