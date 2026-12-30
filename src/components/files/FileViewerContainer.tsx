@@ -421,6 +421,8 @@ export function FileViewerContainer(props: FileViewerContainerProps) {
                 repoPath={props.repoPath}
                 filePath={currentPath()}
                 branchContent={props.hasMoreContent ? null : props.fileContent}
+                searchPattern={activeReveal()?.pattern}
+                initialLine={activeReveal()?.line}
                 onDirtyChange={props.onEditorDirtyChange}
                 onClose={() => props.setIsEditing(false)}
                 t={props.t}

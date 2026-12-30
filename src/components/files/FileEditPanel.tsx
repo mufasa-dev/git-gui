@@ -7,8 +7,9 @@ import { useRepoContext } from "../../context/RepoContext";
 type Props = {
   repoPath: string;
   filePath: string;
-  /** Conteúdo do arquivo na branch (para avisar se a cópia local é diferente). */
   branchContent: string | null;
+  searchPattern?: RegExp | null;
+  initialLine?: number;
   onDirtyChange: (dirty: boolean) => void;
   onClose: () => void;
   t: any;
@@ -159,7 +160,15 @@ export function FileEditPanel(props: Props) {
           {/* Posição absoluta: linhas longas rolam dentro do editor em vez de alargar a página. */}
           <div class="relative h-[calc(100vh-330px)] min-h-[280px] min-w-0">
             <div class="absolute inset-0">
-              <CodeEditor value={value()} fileName={props.filePath} onInput={updateValue} fill findReplace />
+              <CodeEditor
+                value={value()}
+                fileName={props.filePath}
+                onInput={updateValue}
+                searchPattern={props.searchPattern}
+                initialLine={props.initialLine}
+                fill
+                findReplace
+              />
             </div>
           </div>
         </Show>

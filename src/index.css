@@ -663,6 +663,15 @@ body,
   background: rgb(249 115 22 / 0.55);
   box-shadow: 0 0 0 1px rgb(249 115 22 / 0.9);
 }
+/* Termo da pesquisa em arquivos, mantido ao editar: verde-água para não confundir com o Ctrl+F. */
+.code-editor-matches .code-search-term {
+  background: rgb(20 184 166 / 0.28);
+  box-shadow: 0 0 0 1px rgb(13 148 136 / 0.6);
+}
+.dark .code-editor-matches .code-search-term {
+  background: rgb(20 184 166 / 0.35);
+  box-shadow: 0 0 0 1px rgb(45 212 191 / 0.65);
+}
 /* O gutter fica "sticky" por cima do código: ao rolar até um resultado,
    deixa espaço para ele não ficar escondido atrás dos números de linha. */
 .code-editor-matches mark {

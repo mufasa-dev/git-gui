@@ -1,6 +1,7 @@
-import { createMemo, JSX, onCleanup, Show } from "solid-js";
+import { createMemo, JSX, onCleanup, onMount, Show } from "solid-js";
 import { highlightCode } from "../../utils/highlight";
 import { findMatches, type FindMatch } from "../../utils/findMatches";
+import { splitMatches } from "../../utils/codeSearch";
 import { FindScope, useFindScope, type FindEditorHandle } from "./FindScope";
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
    * `<FindScope>` isso não é necessário: o editor já entra na busca do escopo.
    */
   findReplace?: boolean;
+  searchPattern?: RegExp | null;
+  initialLine?: number;
   class?: string;
   ref?: (el: HTMLTextAreaElement) => void;
   lineClass?: (index: number) => string;
@@ -150,6 +153,34 @@ function EditorBody(props: Props) {
     return html.join("");
   });
 
+  // Camada com os termos da pesquisa em arquivos. Só as linhas com ocorrência levam
+  // texto: digitar nas outras não muda o HTML, então o DOM nem é tocado.
+  const searchLayer = createMemo(() => {
+    const pattern = props.searchPattern;
+    if (!pattern) return "";
+    let found = false;
+    const html = lines().map((line) => {
+      const segments = splitMatches(line, pattern);
+      if (!segments.some((segment) => segment.match)) return `<div class="code-editor-line">​</div>`;
+      found = true;
+      const row = segments
+        .map(({ text, match }) => match ? `<mark class="code-search-term">${escapeHtml(text)}</mark>` : escapeHtml(text))
+        .join("");
+      return `<div class="code-editor-line">${row}</div>`;
+    });
+    return found ? html.join("") : "";
+  });
+
+  onMount(() => {
+    const line = props.initialLine;
+    if (!line || !props.fill) return;
+    requestAnimationFrame(() => {
+      if (!root || !textarea) return;
+      const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 24;
+      root.scrollTop = Math.max(0, (line - 0.5) * lineHeight - root.clientHeight / 2);
+    });
+  });
+
   return (
     <div
       ref={root}
@@ -160,6 +191,9 @@ function EditorBody(props: Props) {
           {gutter()}
         </pre>
         <div class="code-editor-stack grid flex-1">
+          <Show when={searchLayer()}>
+            <div class="code-editor-layer code-editor-matches pointer-events-none" aria-hidden="true" innerHTML={searchLayer()} />
+          </Show>
           <Show when={matches().length > 0}>
             <div ref={matchLayerEl} class="code-editor-layer code-editor-matches pointer-events-none" aria-hidden="true" innerHTML={matchLayer()} />
           </Show>
