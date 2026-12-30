@@ -418,6 +418,8 @@ export const IGNORED_EXTENSIONS = [
   'import', 'gdc', 'precomp', 'uid', 'pck', 'tmp', 'config', 'dll', 'resx', 'bcmap', 'js_34343', 'diz', 'depren',
   // Binários e artefatos de build/debug (.lib, .pdb etc. não são código-fonte)
   'lib', 'pdb', 'nupkg', 'mpp', 'rsp', 'transform',
+  // Partituras (MusicXML e MuseScore)
+  'musicxml', 'mxl', 'mscz', 'mscx',
   // Certificados e assinaturas digitais
   'p7s',
   // Controle de versão legado e arquivos de configuração de ferramentas/linters

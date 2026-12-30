@@ -72,6 +72,7 @@ import robotIcon from "../../assets/robot.png"
 import nsisIcon from "../../assets/nsi.png";
 import excelIcon from "../../assets/excel.png";
 import musicIcon from "../../assets/music.png";
+import pianoIcon from "../../assets/piano.svg";
 import videoIcon from "../../assets/video.png";
 import databaseIcon from "../../assets/database.png";
 import configIcon from "../../assets/config.png";
@@ -353,6 +354,10 @@ export default function FileIcon(props: FileIconProps) {
       wav: musicIcon,
       flac: musicIcon,
       ogg: musicIcon,
+      musicxml: pianoIcon,
+      mxl: pianoIcon,
+      mscz: pianoIcon,
+      mscx: pianoIcon,
       mp4: videoIcon,
       mkv: videoIcon,
       avi: videoIcon,
