@@ -708,6 +708,60 @@ export async function cherryPickAbort(repoPath: string): Promise<void> {
   await invoke("cherry_pick_abort", { repoPath });
 }
 
+export type OperationKind = "merge" | "rebase" | "cherry-pick" | "revert";
+
+/** Operação do git parada no meio, esperando o usuário continuar ou abortar. */
+export type OperationInfo = {
+  kind: OperationKind;
+  conflictedFiles: string[];
+  /** Passo atual e total (só no rebase). */
+  step: number | null;
+  total: number | null;
+  /** Branch sendo rebaseada. */
+  branch: string | null;
+  /** Commit em que a operação parou. */
+  commitSha: string | null;
+  commitSubject: string | null;
+  /** Mensagem preparada pelo git para o commit que conclui a operação. */
+  message: string | null;
+  /** Não sobrou nenhuma mudança para commitar. */
+  empty: boolean;
+  canSkip: boolean;
+};
+
+export type OperationResult = {
+  status: "done" | "conflict" | "empty" | "stopped";
+  conflictedFiles: string[];
+};
+
+export async function getOperation(repoPath: string): Promise<OperationInfo | null> {
+  return await invoke<OperationInfo | null>("get_operation", { repoPath });
+}
+
+/** Depois de um comando que falhou: true se ele parou com conflitos para resolver. */
+export async function stoppedOnConflict(repoPath: string): Promise<boolean> {
+  const operation = await getOperation(repoPath).catch(() => null);
+  return !!operation && operation.conflictedFiles.length > 0;
+}
+
+/** `message` substitui a mensagem preparada pelo git (ignorada no rebase). */
+export async function continueOperation(repoPath: string, kind: OperationKind, message?: string): Promise<OperationResult> {
+  return await invoke<OperationResult>("continue_operation", { repoPath, kind, message: message ?? null });
+}
+
+export async function skipOperation(repoPath: string, kind: OperationKind): Promise<OperationResult> {
+  return await invoke<OperationResult>("skip_operation", { repoPath, kind });
+}
+
+export async function abortOperation(repoPath: string, kind: OperationKind): Promise<void> {
+  await invoke("abort_operation", { repoPath, kind });
+}
+
+/** Cria um commit que desfaz outro. `mainline`: pai principal, só para commits de merge. */
+export async function revertCommit(repoPath: string, hash: string, mainline?: number): Promise<OperationResult> {
+  return await invoke<OperationResult>("revert_commit", { repoPath, hash, mainline: mainline ?? null });
+}
+
 export type BranchPublishState = {
   /** A branch já existe no remoto (dá para abrir PR a partir dela). */
   published: boolean;

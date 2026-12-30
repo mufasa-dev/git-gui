@@ -37,7 +37,9 @@ fn status_label(status: Status, staged: bool) -> &'static str {
         return "conflicted";
     }
 
-    if staged {
+    if status.is_conflicted() {
+        "conflicted"
+    } else if staged {
         if status.contains(Status::INDEX_NEW) {
             "added"
         } else if status.contains(Status::INDEX_DELETED) {
@@ -169,6 +171,11 @@ fn repository_snapshot_from_git(repo_path: &str) -> Result<RepositorySnapshot, S
     for entry in statuses.iter().filter(|entry| entry.status() != Status::CURRENT) {
         let status = entry.status();
         let Some(relative_path) = status_path(&entry) else { continue };
+        // Em conflito, o git2 não marca nem stage nem working tree.
+        if status.is_conflicted() {
+            local_changes.push(snapshot_change(Path::new(repo_path), &relative_path, status, false));
+            continue;
+        }
         let staged = status.intersects(
             Status::INDEX_NEW
                 | Status::INDEX_MODIFIED

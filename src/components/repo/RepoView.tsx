@@ -17,7 +17,7 @@ import { GitProvider } from "../../utils/gitProvider";
 import StashList from "./StashList";
 import TagList from "./TagList";
 import CreateTagModal from "./CreateTagModal";
-import { CherryPickModal, CommitActionTarget } from "../commits/CommitActionModals";
+import { CherryPickModal, CommitActionTarget, RevertCommitModal } from "../commits/CommitActionModals";
 import NewBranchModal from "../branch/NewBranchModal";
 import { ensureBranchPublished } from "../branch/PublishBranchModal";
 
@@ -35,6 +35,9 @@ type Props = {
 const [viewMode, setViewMode] = createSignal<"commits" | "changes">("commits");
 const [sidebarWidth, setSidebarWidth] = createSignal(300);
 
+/** Abre a lista de alterações (usado pela faixa de operação em andamento). */
+export const showLocalChanges = () => setViewMode("changes");
+
 export default function RepoView(props: Props) {
   const minWidth = 200;
   const maxWidth = 600;
@@ -51,6 +54,7 @@ export default function RepoView(props: Props) {
   const [tagTargetCommit, setTagTargetCommit] = createSignal<string | null>(null);
   const [branchFromCommit, setBranchFromCommit] = createSignal<CommitActionTarget | null>(null);
   const [cherryPickCommit, setCherryPickCommit] = createSignal<CommitActionTarget | null>(null);
+  const [revertTarget, setRevertTarget] = createSignal<CommitActionTarget | null>(null);
   const { t } = useApp();
 
   const createBranchFromCommit = async (name: string, type: string, checkout: boolean, commitHash: string) => {
@@ -318,6 +322,7 @@ export default function RepoView(props: Props) {
           onCreateTag={(commit) => setTagTargetCommit(commit.hash)}
           onCreateBranch={setBranchFromCommit}
           onCherryPick={setCherryPickCommit}
+          onRevert={setRevertTarget}
         />
       )}
       {viewMode() === "changes" && <LocalChanges repo={props.repo}/>}
@@ -358,6 +363,15 @@ export default function RepoView(props: Props) {
         currentBranch={props.repo.activeBranch || ""}
         commit={cherryPickCommit()}
         onClose={() => setCherryPickCommit(null)}
+        onChanged={() => props.refreshBranches(props.repo.path)}
+        onResolveConflicts={() => setViewMode("changes")}
+      />
+
+      <RevertCommitModal
+        repoPath={props.repo.path}
+        currentBranch={props.repo.activeBranch || ""}
+        commit={revertTarget()}
+        onClose={() => setRevertTarget(null)}
         onChanged={() => props.refreshBranches(props.repo.path)}
         onResolveConflicts={() => setViewMode("changes")}
       />

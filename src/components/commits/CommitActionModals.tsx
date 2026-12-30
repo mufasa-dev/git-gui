@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, JSX, Show } from "solid-js";
 import Dialog from "../ui/Dialog";
 import { useApp } from "../../context/AppContext";
 import { notify } from "../../utils/notifications";
-import { cherryPick, cherryPickAbort } from "../../services/gitService";
+import { cherryPick, cherryPickAbort, revertCommit } from "../../services/gitService";
 import { formatContributorName } from "../../utils/user";
 
 /** Dados mínimos de um commit para as ações (vem da lista ou dos detalhes). */
@@ -86,6 +86,36 @@ function Hero(props: { icon: string; color: "blue" | "violet"; title: string; de
       <Show when={props.children}>
         <div class="relative mt-4">{props.children}</div>
       </Show>
+    </div>
+  );
+}
+
+/** Para commits de merge: qual pai é a linha principal (-m). */
+function MainlinePicker(props: { parents: string[]; value: number; onChange: (parent: number) => void; hint?: string }) {
+  const { t } = useApp();
+  return (
+    <div class="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/20">
+      <div class="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+        <i class="fa-solid fa-code-merge mr-1.5"></i>{t("commit_actions").mainline_title}
+      </div>
+      <div class="text-xs text-gray-600 dark:text-gray-400">{t("commit_actions").mainline_description} {props.hint}</div>
+      <div class="flex flex-wrap gap-2">
+        <For each={props.parents}>
+          {(parent, i) => (
+            <button
+              type="button"
+              class="rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-all"
+              classList={{
+                "border-violet-500 bg-violet-50 text-violet-700 ring-2 ring-violet-500/20 dark:bg-violet-950/40 dark:text-violet-300": props.value === i() + 1,
+                "border-gray-200 bg-white text-gray-600 hover:border-violet-300 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300": props.value !== i() + 1,
+              }}
+              onClick={() => props.onChange(i() + 1)}
+            >
+              {i() + 1} · {parent.slice(0, 8)}
+            </button>
+          )}
+        </For>
+      </div>
     </div>
   );
 }
@@ -231,29 +261,7 @@ export function CherryPickModal(props: CherryPickProps) {
             >
               <div class="space-y-3 p-6">
                 <Show when={isMerge()}>
-                  <div class="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/20">
-                    <div class="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                      <i class="fa-solid fa-code-merge mr-1.5"></i>{tr().mainline_title}
-                    </div>
-                    <div class="text-xs text-gray-600 dark:text-gray-400">{tr().mainline_description}</div>
-                    <div class="flex flex-wrap gap-2">
-                      <For each={commit().parents ?? []}>
-                        {(parent, i) => (
-                          <button
-                            type="button"
-                            class="rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-all"
-                            classList={{
-                              "border-violet-500 bg-violet-50 text-violet-700 ring-2 ring-violet-500/20 dark:bg-violet-950/40 dark:text-violet-300": mainline() === i() + 1,
-                              "border-gray-200 bg-white text-gray-600 hover:border-violet-300 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300": mainline() !== i() + 1,
-                            }}
-                            onClick={() => setMainline(i() + 1)}
-                          >
-                            {i() + 1} · {parent.slice(0, 8)}
-                          </button>
-                        )}
-                      </For>
-                    </div>
-                  </div>
+                  <MainlinePicker parents={commit().parents ?? []} value={mainline()} onChange={setMainline} />
                 </Show>
 
                 <label class={optionClass}>
@@ -322,6 +330,105 @@ export function CherryPickModal(props: CherryPickProps) {
                   {tr().apply}
                 </button>
               </Show>
+            </div>
+          </div>
+        )}
+      </Show>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reverter commit
+// ---------------------------------------------------------------------------
+
+export function RevertCommitModal(props: CherryPickProps) {
+  const { t } = useApp();
+  const tr = () => t("commit_actions");
+  const [mainline, setMainline] = createSignal(1);
+  const [running, setRunning] = createSignal(false);
+
+  createEffect(() => {
+    if (props.commit) setMainline(1);
+  });
+
+  const isMerge = () => (props.commit?.parents?.length ?? 0) > 1;
+
+  const run = async () => {
+    const commit = props.commit;
+    if (!commit || running()) return;
+    setRunning(true);
+    try {
+      const result = await revertCommit(props.repoPath, commit.hash, isMerge() ? mainline() : undefined);
+      const fill = (text: string) =>
+        text.replace("{{hash}}", commit.hash.slice(0, 8)).replace("{{branch}}", props.currentBranch);
+      props.onClose();
+      if (result.status === "conflict") {
+        // Daqui em diante quem conduz é a faixa de operação em andamento.
+        notify.info(tr().revert, tr().revert_conflict);
+        props.onResolveConflicts();
+      } else if (result.status === "empty") {
+        notify.info(tr().revert, fill(tr().revert_empty));
+        return;
+      } else {
+        notify.success(tr().revert, fill(tr().revert_done));
+      }
+      await props.onChanged();
+    } catch (error) {
+      notify.error(tr().revert, String(error));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={Boolean(props.commit)}
+      title={tr().revert}
+      icon="fa-solid fa-rotate-left"
+      onClose={() => !running() && props.onClose()}
+      width="min(540px, 92vw)"
+      bodyClass="p-0"
+    >
+      <Show when={props.commit}>
+        {(commit) => (
+          <div class="rounded-b-xl text-gray-700 dark:text-gray-200">
+            <Hero icon="fa-solid fa-rotate-left" color="blue" title={tr().revert} description={tr().revert_description}>
+              <CommitCard commit={commit()} accent="blue" />
+              <div class="mt-2 flex items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <i class="fa-solid fa-arrow-down"></i>
+                <span>{tr().revert_on}</span>
+                <span class="inline-flex items-center gap-1 rounded-full border border-green-300 bg-green-50 px-2 py-0.5 font-semibold text-green-700 dark:border-green-800 dark:bg-green-950/30 dark:text-green-300">
+                  <i class="fa-solid fa-code-branch text-[10px]"></i>
+                  {props.currentBranch}
+                </span>
+              </div>
+            </Hero>
+
+            <Show when={isMerge()}>
+              <div class="p-6">
+                <MainlinePicker
+                  parents={commit().parents ?? []}
+                  value={mainline()}
+                  onChange={setMainline}
+                  hint={tr().revert_merge_hint}
+                />
+              </div>
+            </Show>
+
+            <div class="flex items-center justify-end gap-3 rounded-b-xl bg-gray-50 px-6 py-4 dark:bg-gray-900/40">
+              <button type="button" class={cancelButtonClass} onClick={props.onClose} disabled={running()}>
+                {t("common").cancel}
+              </button>
+              <button
+                type="button"
+                class="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={run}
+                disabled={running()}
+              >
+                <i class={running() ? "fa-solid fa-spinner animate-spin" : "fa-solid fa-rotate-left"}></i>
+                {tr().revert_apply}
+              </button>
             </div>
           </div>
         )}

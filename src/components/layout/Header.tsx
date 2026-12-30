@@ -5,7 +5,7 @@ import Button from "../ui/Button";
 import DropdownButton from "../ui/DropdownButton";
 import NewBranchModal from "../branch/NewBranchModal";
 import BranchSelector from "../branch/BranchSelector"; // 🌟 Import do novo seletor customizado
-import { fetchRepo, getRepositorySnapshot, getCurrentBranch, isPushRejected, pull, pushRepo, validateRepo, createBranch, configPullMode, listStashes, listTags, applyStash, popStash, clearStashes } from "../../services/gitService";
+import { fetchRepo, getRepositorySnapshot, getCurrentBranch, isPushRejected, pull, pushRepo, validateRepo, createBranch, configPullMode, listStashes, listTags, applyStash, popStash, clearStashes, stoppedOnConflict } from "../../services/gitService";
 import { saveRepos } from "../../services/storeService";
 import folderIcon from "../../assets/folder_silver.png";
 import fetchIcon from "../../assets/reload_silver.png";
@@ -203,7 +203,12 @@ export default function Header(props: Props) {
 
         await props.refreshBranches(repoPath);
       } catch (err: any) {
-        notify.error('Erro no Pull', `Erro ao realizar o pull: ${err.message}`);
+        if (await stoppedOnConflict(repoPath)) {
+          notify.info(t('git').pull, t('operation').started_conflict);
+          await props.refreshBranches(repoPath);
+        } else {
+          notify.error('Erro no Pull', `Erro ao realizar o pull: ${err?.message ?? err}`);
+        }
       } finally {
         setPulling(false);
         props.setRepoBusy?.(repoPath, false);
@@ -235,7 +240,12 @@ export default function Header(props: Props) {
 
         await props.refreshBranches(info.repoPath);
       } catch (err: any) {
-        notify.error('Erro ao configurar o modo de pull', `Erro ao configurar o modo de pull: ${err.message}`);
+        if (await stoppedOnConflict(info.repoPath)) {
+          notify.info(t('git').pull, t('operation').started_conflict);
+          await props.refreshBranches(info.repoPath);
+        } else {
+          notify.error('Erro ao configurar o modo de pull', `Erro ao configurar o modo de pull: ${err?.message ?? err}`);
+        }
       } finally {
         setShowModalPullOpts(false);
         setModalInfo(null);

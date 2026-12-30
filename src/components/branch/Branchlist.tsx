@@ -5,7 +5,7 @@ import { notify } from "../../utils/notifications";
 import { useLoading } from "../ui/LoadingContext";
 import { useApp } from "../../context/AppContext";
 import ConfirmModal from "../ui/ConfirmModal";
-import { checkoutRemoteBranch, deleteBranch, deleteRemoteBranch, getRemoteUrl, mergeBranch, pullBranchWithoutCheckout } from "../../services/gitService";
+import { checkoutRemoteBranch, deleteBranch, deleteRemoteBranch, getRemoteUrl, mergeBranch, pullBranchWithoutCheckout, stoppedOnConflict } from "../../services/gitService";
 import { githubService } from "../../services/github";
 import { azureService } from "../../services/azure";
 import { getProviderFromUrl } from "../../utils/gitProvider";
@@ -111,6 +111,14 @@ export default function BranchList(props: Props) {
     setMergeTarget(targetBranch);
   };
 
+  /** Merge que parou com conflito não é erro: a faixa no topo conduz a partir daqui. */
+  const reportMergeConflict = async () => {
+    if (!(await stoppedOnConflict(props.repoPath))) return false;
+    notify.info("Git Merge", t("operation").started_conflict);
+    await props.refreshBranches(props.repoPath);
+    return true;
+  };
+
   const confirmMerge = async () => {
     const sourceBranch = mergeSource();
     const targetBranch = mergeTarget();
@@ -125,6 +133,7 @@ export default function BranchList(props: Props) {
       notify.success("Git Merge", `Branch '${sourceBranch}' mesclada com sucesso em '${targetBranch}'!`);
       await props.refreshBranches(props.repoPath);
     } catch (err: unknown) {
+      if (await reportMergeConflict()) return;
       const errorMessage = typeof err === "string" ? err : String(err);
       notify.error("Erro ao mesclar branches", errorMessage);
       console.error("Erro Git Merge:", errorMessage);
@@ -150,6 +159,7 @@ export default function BranchList(props: Props) {
             notify.success('Git Merge', `Branch '${branch}' mesclada com sucesso em '${props.activeBranch}'!`);
             await props.refreshBranches(props.repoPath!);
           } catch (err: unknown) {
+            if (await reportMergeConflict()) return;
             const errorMessage = typeof err === 'string' ? err : String(err);
             notify.error('Erro ao mesclar branches', errorMessage);
             console.error("Erro Git Merge:", errorMessage);

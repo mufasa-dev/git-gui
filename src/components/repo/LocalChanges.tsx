@@ -156,17 +156,28 @@ export function LocalChanges(props: { repo: Repo; }) {
   /**
    * Durante um merge (ou cherry-pick/revert) com conflito, preenche o commit com a
    * mensagem preparada pelo git — ex.: "Merge branch 'MASTER' into novo_bim" —, como o VS Code faz.
-   * Só preenche se o campo estiver vazio e apenas uma vez por mensagem.
+   * Só preenche se o campo estiver vazio e apenas uma vez por mensagem. Quando a operação
+   * termina (ou passa para o commit seguinte), o texto que veio do git sai do campo.
    */
   let appliedMergeMessage = "";
+  let mergeMessageRepo = "";
   const refreshMergeMessage = async () => {
     const repoPath = props.repo.path;
     try {
       const message = await getMergeMessage(repoPath);
-      if (!message || repoPath !== props.repo.path || untrack(commitAmend)) return;
-      const key = `${repoPath}\u0000${message}`;
+      if (repoPath !== props.repo.path || untrack(commitAmend)) return;
+      const key = message ? `${repoPath}\u0000${message}` : "";
       if (appliedMergeMessage === key) return;
+
+      // Sem rascunho, o texto do campo não foi digitado pelo usuário.
+      const draft = commitDrafts()[repoPath];
+      if (mergeMessageRepo === repoPath && !draft?.message && !draft?.description) {
+        setCommitMessage("");
+        setCommitDescription("");
+      }
       appliedMergeMessage = key;
+      mergeMessageRepo = message ? repoPath : "";
+      if (!message) return;
       if (untrack(commitMessage).trim() || untrack(commitDescription).trim()) return;
 
       const [title, ...body] = message.split("\n");

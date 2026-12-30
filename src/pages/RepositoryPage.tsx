@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createResource, createSignal, lazy, Match, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { getRepositorySnapshot, getRepositoriesChangeCounts, getRepositoryStatus, getLocalChanges, getRemoteUrl, listStashes, listTags } from "../services/gitService";
 import TabBar from "../components/ui/TabBar";
-import RepoView from "../components/repo/RepoView";
+import RepoView, { showLocalChanges } from "../components/repo/RepoView";
+import { OperationBanner } from "../components/repo/OperationBanner";
 import { Repo } from "../models/Repo.model";
 import RepoContext, { CommitDraft } from "../context/RepoContext";
 
@@ -720,6 +721,17 @@ export default function RepoTabsPage() {
             setRepos={setRepos}
             goToPage={setActivePage}
           />
+
+          <Show when={activeRepo() && !activeRepo()!.pending}>
+            <OperationBanner
+              repo={activeRepo()!}
+              setRepoBusy={setRepoBusy}
+              onResolve={() => {
+                showLocalChanges();
+                setActivePage('commits');
+              }}
+            />
+          </Show>
 
           <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-200 dark:bg-gray-900">
             <Show

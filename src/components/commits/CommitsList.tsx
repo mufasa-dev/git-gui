@@ -36,6 +36,7 @@ type Props = {
   onCreateTag?: (commit: { hash: string; subject: string }) => void;
   onCreateBranch?: (commit: CommitActionTarget) => void;
   onCherryPick?: (commit: CommitActionTarget) => void;
+  onRevert?: (commit: CommitActionTarget) => void;
 }
 
 export default function CommitsList(props: Props) {
@@ -362,6 +363,9 @@ export default function CommitsList(props: Props) {
     if (props.onCherryPick) {
       items.push({ label: t("commit_actions").cherry_pick_here, icon: "fa-solid fa-wand-magic-sparkles", action: () => props.onCherryPick?.(target) });
     }
+    if (props.onRevert) {
+      items.push({ label: t("commit_actions").revert_here, icon: "fa-solid fa-rotate-left", action: () => props.onRevert?.(target) });
+    }
     if (props.onCreateTag) {
       items.push({
         label: t("tag").create,
@@ -579,6 +583,7 @@ export default function CommitsList(props: Props) {
           onCreateTag={props.onCreateTag}
           onCreateBranch={props.onCreateBranch}
           onCherryPick={props.onCherryPick}
+          onRevert={props.onRevert}
         />
       </div>
 
@@ -616,6 +621,7 @@ export default function CommitsList(props: Props) {
           onCreateTag={props.onCreateTag}
           onCreateBranch={props.onCreateBranch}
           onCherryPick={props.onCherryPick}
+          onRevert={props.onRevert}
         />
       </Dialog>
     </div>

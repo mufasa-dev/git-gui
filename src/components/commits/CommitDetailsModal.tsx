@@ -27,6 +27,7 @@ type CommitDetailsModalProps = {
   onCreateTag?: (commit: { hash: string; subject: string }) => void;
   onCreateBranch?: (commit: CommitActionTarget) => void;
   onCherryPick?: (commit: CommitActionTarget) => void;
+  onRevert?: (commit: CommitActionTarget) => void;
   provider?: GitProvider;
   org?: string;
   isLogged?: boolean;
@@ -220,6 +221,17 @@ export function CommitDetailsModal(props: CommitDetailsModalProps) {
                   onClick={() => props.onCherryPick?.(actionTarget())}
                 >
                   <i class="fa-solid fa-wand-magic-sparkles " aria-hidden="true"></i>
+                </button>
+              </Show>
+              <Show when={props.onRevert}>
+                <button
+                  type="button"
+                  class="flex h-9 w-9 items-center justify-center rounded-xl border border-orange-200 bg-orange-50 text-orange-600 transition-colors hover:bg-orange-100 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300"
+                  title={t("commit_actions").revert_here}
+                  aria-label={t("commit_actions").revert_here}
+                  onClick={() => props.onRevert?.(actionTarget())}
+                >
+                  <i class="fa-solid fa-rotate-left " aria-hidden="true"></i>
                 </button>
               </Show>
               <Show when={props.onCreateTag}>
