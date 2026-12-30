@@ -4,6 +4,7 @@ import { createSignal, Show, onMount, onCleanup } from "solid-js";
 import { useApp } from "../../context/AppContext";
 import { LanguageSelector } from "./LanguageSelector";
 import { authService } from "../../services/authService";
+import { openPalette, shortcutLabel } from "../../services/commandPalette";
 import Dialog from "./Dialog";
 import ProfileModal from "../Config/ProfileModal";
 
@@ -71,6 +72,15 @@ export default function Titlebar() {
       
       <div class="flex h-full items-center">
         <LanguageSelector />
+        <button
+          type="button"
+          class="inline-flex justify-center items-center w-10 h-full hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors"
+          title={`${t("palette").title} (${shortcutLabel("K")})`}
+          aria-label={t("palette").title}
+          onClick={() => openPalette()}
+        >
+          <i class="fa-solid fa-magnifying-glass text-xs"></i>
+        </button>
         {/* Botão de Conta / Dropdown (Minha conta / Configurações / Sair) */}
         <Show when={SHOW_ACCOUNT_MENU && token()}>
           <div class="relative h-full" ref={menuRef}>

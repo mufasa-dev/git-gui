@@ -35,7 +35,7 @@ import { ShellInfo } from "../../services/terminalService";
 import VulnerabilitiesModal from "../Dashboard/VulnerabilitiesModal";
 import UndoPanel from "../repo/UndoPanel";
 import { autoFetchStatus, markFetched } from "../../services/autoFetchService";
-import { openPalette, registerPaletteCommands, shortcutLabel, type PaletteCommand } from "../../services/commandPalette";
+import { registerPaletteCommands, type PaletteCommand } from "../../services/commandPalette";
 
 type Props = {
     repos: Repo[];
@@ -493,16 +493,6 @@ export default function Header(props: Props) {
             </Show>
 
             <div class="ml-auto flex items-center">
-            <button
-              type="button"
-              class="mr-2 flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-gray-500 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
-              title={t('palette').title}
-              aria-label={t('palette').title}
-              onClick={() => openPalette()}
-            >
-              <i class="fa-solid fa-magnifying-glass"></i>
-              <kbd class="whitespace-nowrap font-sans">{shortcutLabel("K")}</kbd>
-            </button>
             <Show when={props.activePage === "dashboard"}>
               <Button class="top-btn" onClick={() => setShowVulnerabilities(true)}>
                 <img src={alertIcon} class="inline h-6" />
