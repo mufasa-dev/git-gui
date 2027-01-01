@@ -291,6 +291,8 @@ export default function FileIcon(props: FileIconProps) {
       sqlite: databaseIcon,
       sqlite3: databaseIcon,
       blender: blenderIcon,
+      blend: blenderIcon,
+      blend1: blenderIcon,
       glb: blenderIcon,
       yaml: packageIcon,
       yml: packageIcon,
