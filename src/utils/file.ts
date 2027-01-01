@@ -401,7 +401,7 @@ export const GROUP_COLORS: Record<string, string> = {
 // --- LISTA NEGRA: Extensões que NÃO devem aparecer no gráfico ---
 export const IGNORED_EXTENSIONS = [
   // Imagens
-  'png', 'icns', 'bmp', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'glb', 'art', 'tpl',
+  'png', 'icns', 'bmp', 'jpg', 'jpeg', 'gif', 'svg', 'ico', 'webp', 'glb', 'art', 'tpl', 'blend',
   // Binários e outros
   'exe', 'dll', 'so', 'lock', 'bin', 'ttf', 'woff', 'woff2', 'mp4', "mp3", "ogg", 'avi', 'mov', 'zip', 'log', 'map', 'brotli', 'br', 'mem',
   'pdf', 'docx', 'xlsx', 'DS_Store',  'yml', 'yaml', 'env', 'env.local', 'env.development', 'env.production', 'info', 'pak',
