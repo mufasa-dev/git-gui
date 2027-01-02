@@ -14,6 +14,7 @@ import { FileSidebar, type SidebarMode } from "../components/files/FileSidebar";
 import { CodeSearchPanel } from "../components/files/CodeSearchPanel";
 import { FileViewerContainer, type DirectoryEntry, type ReadmeState, type RevealTarget } from "../components/files/FileViewerContainer";
 import { UNSUPPORTED_EXTENSIONS, isAudioFile } from "../utils/file";
+import { findReadme } from "../utils/readme";
 import ContextMenu, { type ContextMenuItem } from "../components/ui/ContextMenu";
 import ConfirmModal from "../components/ui/ConfirmModal";
 import { copyWorktreeEntries, deleteWorktreeEntries, moveWorktreeEntries, renameWorktreeEntry } from "../services/fileOpsService";
@@ -24,15 +25,6 @@ import { onUiRequest } from "../services/commandPalette";
 /** Arquivos copiados/recortados pelo menu de contexto (fica valendo ao trocar de tela). */
 const [fileClipboard, setFileClipboard] = createSignal<{ repo: string; paths: string[]; mode: "copy" | "cut" } | null>(null);
 type TreeTarget = { path: string; isFolder: boolean };
-
-const README_PATTERN = /^readme(\.(md|markdown|mdown|mkd|txt))?$/i;
-
-/** README preferido da pasta: `.md`/`.markdown` antes de `README` sem extensão e `.txt`. */
-function findReadme(entries: DirectoryEntry[]) {
-  const candidates = entries.filter((entry) => !entry.isDir && README_PATTERN.test(entry.name));
-  const rank = (name: string) => (/\.(md|markdown|mdown|mkd)$/i.test(name) ? 0 : /\.txt$/i.test(name) ? 2 : 1);
-  return candidates.sort((a, b) => rank(a.name) - rank(b.name))[0];
-}
 
 export default function FileList(props: {
   repo: Repo;
