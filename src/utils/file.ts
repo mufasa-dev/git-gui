@@ -102,6 +102,8 @@ export const LANGUAGE_GROUPS: Record<string, string> = {
   // Rust
   rs: "Rust",
   toml: "Rust",
+  // Blood
+  blood: "Blood",
   go: "Go",
   mod: "Go",
   sum: "Go",
@@ -345,6 +347,7 @@ export const GROUP_COLORS: Record<string, string> = {
   "JavaScript": "#f1e05a",
   "Ejs": "#9e2e4f",
   "Rust": "#dea584",
+  "Blood": "#dc1f3a",
   "CSS": "#563d7c",
   "SCSS" : "#c6538c",
   "HTML": "#e34c26",

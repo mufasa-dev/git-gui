@@ -34,6 +34,7 @@ import jestIcon from "../../assets/jest.png"
 import vitestIcon from "../../assets/vitest.png"
 import xmlIcon from "../../assets/xml.png";
 import rustIcon from "../../assets/rust.png";
+import bloodIcon from "../../assets/blood.svg";
 import gitIcon from "../../assets/bash.png";
 import swiftIcon from "../../assets/swift.png";
 import flutterIcon from "../../assets/flutter.png";
@@ -170,6 +171,7 @@ export default function FileIcon(props: FileIconProps) {
       tsx: reactIcon,
       jsx: reactIcon,
       rs: rustIcon,
+      blood: bloodIcon,
       json: jsonIcon,
       node: nodeIcon,
       ejs: nodeIcon,

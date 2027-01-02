@@ -364,6 +364,41 @@ const rustTailPatterns = [
     { name: "rs-constant", regex: /\b([A-Z][A-Z0-9_]+)\b/g, class: RS_CONSTANT },
 ];
 
+// ---------- Blood ----------
+const BLOOD_STRING = "text-amber-600 dark:text-orange-400";
+const BLOOD_COMMENT = "text-green-600 dark:text-green-500 italic";
+
+/** Interpolação dentro da string: `${expressão}` e `$nome` (`$$` é um cifrão literal). */
+const bloodString = (text: string) => rsSpan(BLOOD_STRING, /^(?:r#*|[bc])"/.test(text) ? text
+    : text.replace(/\$\$|\$\{[^}]*\}|\$[A-Za-z_]\w*/g, (hole) => hole === "$$" ? hole : rsSpan(RS_VARIABLE, hole)));
+
+const bloodPatterns = [
+    hunkHeaderPattern,
+    {
+        // Comentário, string e caractere juntos: vale o que começa primeiro na linha,
+        // então "//" dentro de uma string não vira comentário, nem o contrário.
+        name: "blood-literal",
+        regex: new RegExp(String.raw`\/\/.*|"""|\br(#*)".*?"\1|(?:\b[bc])?${ESCAPED_DOUBLE}|'(?:\\(?:u\{\+?[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])'`, "g"),
+        formatter: (match: string) => match.startsWith("//") ? rsSpan(BLOOD_COMMENT, match) : bloodString(match),
+    },
+    { name: "blood-attribute", regex: /@#?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/g, class: "text-pink-600 dark:text-pink-400" },
+    // r#fn é um nome comum, não a palavra-chave.
+    { name: "blood-raw-identifier", regex: /\br#[A-Za-z_]\w*/g, class: RS_VARIABLE },
+    {
+        name: "blood-keyword",
+        regex: /(?<![.\w])(?:fn|struct|enum|trait|impl|service|layer|bundle|type|test|prop|namespace|pub|priv|mut|move|view|linear|shareable|extern|default|dyn|if|else|match|loop|while|for|in|continue|return|break|try|catch|defer|errdefer|provide|let|const|requires|ensures|needs|fails|where|from|is|assert|fail|quote|self|Self)\b(?!\s*:(?!:))/g,
+        class: RS_KEYWORD,
+    },
+    // Só são palavras-chave quando abrem um bloco: fork { }, race { }, scope(max_concurrency = 4) { }
+    { name: "blood-concurrency", regex: /(?<![.\w])(?:scope(?=\s*(?:\{|\(\s*max_concurrency))|with_timeout(?=\s*\()|(?:fork|all|race_ok|race)(?=\s*\{))/g, class: RS_KEYWORD },
+    { name: "blood-bool", regex: /\b(?:true|false)\b/g, class: "text-orange-500" },
+    { name: "blood-number", regex: /\b(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9_]+)?)(?:_?[uif](?:8|16|32|64))?\b/g, class: "text-orange-500" },
+    { name: "blood-scalar", regex: /(?<!\.)\b(?:bool|str|[ui](?:8|16|32|64)|f(?:16|32|64))\b|\b(?:simd|buf)(?=\s*&lt;)/g, class: RS_TYPE },
+    { name: "blood-function", regex: /\b[a-z_]\w*(?=\s*\()/g, class: "text-yellow-500 dark:text-yellow-200" },
+    { name: "blood-type", regex: /\b[A-Z]\w*\b/g, class: RS_TYPE },
+    { name: "blood-curly", regex: /[{}]/g, class: "text-yellow-600 dark:text-yellow-400" },
+];
+
 // ---------- Angular (templates .html) ----------
 const STRING_CLASS = "text-amber-600 dark:text-orange-400";
 const NG_PIPE_OPERATOR = "text-pink-600 dark:text-pink-400 font-bold";
@@ -950,6 +985,7 @@ function getPattern(fileName: string, dynamicKeywordRegex: RegExp) {
     if (RUBY_EXTENSIONS.includes(ext) || RUBY_FILE_NAMES.includes(baseName)) return rubyPatterns;
     if (ROBOT_EXTENSIONS.includes(ext)) return robotPatterns;
     if (CS_EXTENSIONS.includes(ext)) return csharpPatterns;
+    if (ext === 'blood') return bloodPatterns;
     if (ext == 'md') return mdPatterns;
     if (ext == 'json') return jsonPatterns;
     if (ext === 'yml' || ext === 'yaml') return ymlPatterns;
